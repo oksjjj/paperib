@@ -75,3 +75,11 @@
 
 UI의 모델 metrics 패널에도 threshold 방법별 Event-F1, Point-F1,
 Precision, Recall, FA/day 비교표가 표시됩니다.
+
+## 전체 모델 학습 및 VALID 평가
+
+```bash
+.venv/bin/python scripts/run_all_models.py
+```
+
+`core/features.py`의 `PAPER_PLMNS`를 직접 사용하여 HourAE, ClusterAE, TimeAE, RoCA를 각각 학습하고 VUS 및 ClusterAE 임계치 평가를 실행한다. 한 사업자만 확인할 때는 `--plmn P0480`을 추가한다. TEST는 기본 실험에서 보류한다.
