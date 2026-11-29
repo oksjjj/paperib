@@ -16,22 +16,28 @@ from torch.utils.data import DataLoader, TensorDataset
 class PointAutoEncoder(nn.Module):
     """한 시점의 F개 feature를 잠재공간으로 압축했다가 다시 복원하는 공통 AE."""
 
-    def __init__(self, n_features: int, hidden_dim: int, latent_dim: int):
+    def __init__(self, n_features: int, hidden_dim: int, latent_dim: int, time_dim: int = 0):
         super().__init__()
+        # 시간 feature는 조건으로만 사용하고 복원 대상에는 포함하지 않는다.
+        self.n_features = n_features
+        self.time_dim = time_dim
         self.encoder = nn.Sequential(
-            nn.Linear(n_features, hidden_dim),
+            nn.Linear(n_features + time_dim, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, latent_dim),
             nn.ReLU(),
         )
         self.decoder = nn.Sequential(
-            nn.Linear(latent_dim, hidden_dim),
+            nn.Linear(latent_dim + time_dim, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, n_features),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.decoder(self.encoder(x))
+        z = self.encoder(x)
+        if self.time_dim:
+            z = torch.cat((z, x[:, self.n_features:]), dim=1)
+        return self.decoder(z)
 
 
 def set_seed(seed: int) -> None:
@@ -78,6 +84,7 @@ def train_point_autoencoder(
         n_features=n_features,
         hidden_dim=int(cfg.hidden_dim),
         latent_dim=int(cfg.latent_dim),
+        time_dim=x_scaled.shape[1] - n_features,
     ).to(device)
 
     optimizer = torch.optim.Adam(
@@ -106,7 +113,7 @@ def train_point_autoencoder(
             xb = xb.to(device)
             optimizer.zero_grad()
             recon = model(xb)
-            loss = criterion(recon, xb)
+            loss = criterion(recon, xb[:, :n_features])
             loss.backward()
             optimizer.step()
             batch_losses.append(float(loss.detach().cpu()))
@@ -138,7 +145,7 @@ def reconstruction_mse(
     for (xb,) in loader:
         xb = xb.to(device)
         recon = model(xb)
-        mse = torch.mean((recon - xb) ** 2, dim=1)
+        mse = torch.mean((recon - xb[:, :recon.shape[1]]) ** 2, dim=1)
         out.append(mse.detach().cpu().numpy().astype(np.float64))
     return np.concatenate(out) if out else np.empty(0, dtype=np.float64)
 
@@ -189,6 +196,7 @@ def fit_decontaminated_group(
     group_seed: int,
     group_name: str,
     min_train_points: int = 20,
+    time_features: np.ndarray | None = None,
 ) -> DecontaminatedAEArtifacts:
     """한 그룹의 contaminated TRAIN으로 Stage-1 제거 후 fresh Final AE를 학습한다."""
     n = len(x_raw)
@@ -197,6 +205,9 @@ def fit_decontaminated_group(
 
     stage1_scaler = fit_robust_scaler(x_raw)
     x1 = stage1_scaler.transform(x_raw).astype(np.float32)
+    # sin/cos는 이미 [-1,1] 범위이므로 metric scaler를 적용하지 않는다.
+    if time_features is not None:
+        x1 = np.column_stack((x1, time_features)).astype(np.float32)
     # Stage-1은 그룹마다 서로 다른 난수 초기화를 사용한다.
     # cfg.seed는 전체 실험의 기준 seed이고, group_seed는 HourAE에서는 hour,
     # ClusterAE에서는 context_id이다. 따라서 서로 다른 그룹의 AE가 우연히
@@ -205,7 +216,7 @@ def fit_decontaminated_group(
     stage1_seed = int(cfg.seed) + int(group_seed)
     stage1_model, stage1_hist = train_point_autoencoder(
         x1,
-        n_features=x1.shape[1],
+        n_features=x_raw.shape[1],
         cfg=cfg,
         epochs=int(cfg.stage1_epochs),
         device=device,
@@ -231,6 +242,9 @@ def fit_decontaminated_group(
     clean_raw = x_raw[clean_mask]
     final_scaler = fit_robust_scaler(clean_raw)
     x2 = final_scaler.transform(clean_raw).astype(np.float32)
+    # 제거된 metric 행과 동일한 시간 feature 행을 함께 제외한다.
+    if time_features is not None:
+        x2 = np.column_stack((x2, time_features[clean_mask])).astype(np.float32)
     # Final AE는 Stage-1 가중치를 이어서 학습하는 모델이 아니라,
     # Stage-1이 골라낸 clean candidate TRAIN으로 처음부터 다시 만드는 fresh model이다.
     # 그래서 Final 단계에서도 새 PointAutoEncoder를 생성하며, seed까지 Stage-1과
@@ -245,7 +259,7 @@ def fit_decontaminated_group(
     final_seed = int(cfg.seed) + 1000 + int(group_seed)
     final_model, final_hist = train_point_autoencoder(
         x2,
-        n_features=x2.shape[1],
+        n_features=x_raw.shape[1],
         cfg=cfg,
         epochs=int(cfg.final_epochs),
         device=device,
@@ -290,6 +304,7 @@ def score_grouped_models(
     n_features: int,
     cfg: Any,
     device: torch.device,
+    time_features: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """각 시점을 자신의 group 모델로 추론해 z-score와 raw MSE를 원래 순서로 반환한다."""
     raw_mse = np.full(len(values_raw), np.nan, dtype=np.float64)
@@ -309,8 +324,11 @@ def score_grouped_models(
             hidden_dim=int(cfg.hidden_dim),
             latent_dim=int(cfg.latent_dim),
             device=device,
+            time_dim=0 if time_features is None else time_features.shape[1],
         )
         x = art.final_scaler.transform(values_raw[idx]).astype(np.float32)
+        if time_features is not None:
+            x = np.column_stack((x, time_features[idx])).astype(np.float32)
         mse = reconstruction_mse(
             model,
             x,
@@ -336,12 +354,14 @@ def build_point_autoencoder_from_state(
     hidden_dim: int,
     latent_dim: int,
     device: torch.device,
+    time_dim: int = 0,
 ) -> PointAutoEncoder:
     """저장된 state_dict로 공통 PointAutoEncoder를 복원해 eval 모드로 반환한다."""
     model = PointAutoEncoder(
         n_features=n_features,
         hidden_dim=hidden_dim,
         latent_dim=latent_dim,
+        time_dim=time_dim,
     )
     model.load_state_dict(state)
     model.to(device)
