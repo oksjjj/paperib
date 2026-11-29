@@ -558,7 +558,7 @@ def list_prediction_sources(plmn: str) -> list[dict[str, str]]:
             continue
         source = name[len(prefix) : -len(".json")]
         # 비교표나 보고서 JSON은 모델 prediction source 목록에서 제외한다.
-        if source == "cluster_vs_hour24":
+        if source in ("cluster_vs_hour24", "context_vs_hour24") or source.startswith("context_ae_"):
             continue
         path = os.path.join(PRED_DIR, name)
         try:
@@ -571,10 +571,11 @@ def list_prediction_sources(plmn: str) -> list[dict[str, str]]:
         run = str(doc.get("run_name") or "paperib")
         n_seg = len(doc.get("labels") or [])
         cols = doc.get("feature_columns") or []
-        label = f"{model} · {run} ({len(cols)}d, {n_seg}구간)"
+        display_name = {"cluster_ae": "ClusterAE", "hour_ae": "HourAE", "time_ae": "TimeAE", "roca": "RoCA"}.get(model, model)
+        label = f"{display_name} · {run} ({len(cols)}d, {n_seg}구간)"
         family = 0 if model.lower().startswith("cluster") else (
             1 if model.lower().startswith("hour") else (
-                2 if model.lower().startswith("roca") else 9
+                2 if model.lower().startswith("time") else (3 if model.lower().startswith("roca") else 9)
             )
         )
         options.append(
