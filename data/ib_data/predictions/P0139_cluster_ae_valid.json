@@ -48070,7 +48070,7 @@
     "vus_window": 5,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-11-29T13:29:21.034527+00:00",
+  "vus_evaluated_at": "2026-11-29T14:49:02.253593+00:00",
   "threshold_evaluation": {
     "evaluated_at": "2026-11-29T13:29:24.284244+00:00",
     "eval_split": "valid",
