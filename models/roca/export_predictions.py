@@ -90,7 +90,7 @@ def write_roca_prediction(
     pred = np.isfinite(scores) & (scores > threshold)
     labels = _mask_to_labels(times_valid, pred, scores, source=source)
 
-    # ContextAE/HourAE와 동일한 공통 metric 함수를 사용해 비교 조건을 맞춘다.
+    # ClusterAE/HourAE와 동일한 공통 metric 함수를 사용해 비교 조건을 맞춘다.
     eval_bundle = evaluate_valid(
         y_valid,
         scores,
