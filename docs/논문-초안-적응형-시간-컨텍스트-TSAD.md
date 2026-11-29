@@ -768,11 +768,11 @@ $$
 | Global AE + Decontamination | X | O |
 | HourAE-24 | Fixed 24 | O |
 | Adaptive Context AE | O | X |
-| ContextAE (Proposed) | O | O |
+| ClusterAE (Proposed) | O | O |
 
 가능한 경우 contaminated training을 직접 다루는 기존 TSAD 방법을 external baseline으로 추가한다.
 
-P0480 개발 과정에서 전체 feature를 사용해 얻은 RoCA, HourAE, Adaptive ContextAE 결과는 preliminary failure analysis와 연구 동기 설명에만 활용한다. 최종 main comparison에서는 RoCA를 포함한 모든 baseline과 제안 방법을 동일한 11개 core feature 및 동일한 evaluation protocol에서 처음부터 재학습·재평가한다.
+P0480 개발 과정에서 전체 feature를 사용해 얻은 RoCA, HourAE, Adaptive ClusterAE 결과는 preliminary failure analysis와 연구 동기 설명에만 활용한다. 최종 main comparison에서는 RoCA를 포함한 모든 baseline과 제안 방법을 동일한 11개 core feature 및 동일한 evaluation protocol에서 처음부터 재학습·재평가한다.
 
 ## 5.3 평가 지표
 
@@ -883,7 +883,7 @@ $$
 
 선택된 silhouette score는 약 0.332였다.
 
-Adaptive ContextAE와 HourAE-24를 동일한 AutoEncoder hyperparameter와 train/validation split에서 비교한 결과는 다음과 같다.
+Adaptive ClusterAE와 HourAE-24를 동일한 AutoEncoder hyperparameter와 train/validation split에서 비교한 결과는 다음과 같다.
 
 | Metric | Adaptive $K=2$ | HourAE-24 | 변화 |
 |---|---:|---:|---:|
@@ -900,7 +900,7 @@ Adaptive ContextAE와 HourAE-24를 동일한 AutoEncoder hyperparameter와 train
 
 Adaptive context는 고정 24시간 모델보다 VUS-PR을 약 38% 상대 향상시켰으며, FA/day를 약 48% 감소시켰다. 또한 PR-AUC와 Point F1도 향상되었다.
 
-반면 Event Recall은 4/6에서 3/6으로 감소하였다. 특히 GT Event 4는 HourAE에서는 높은 점수를 받았지만 Adaptive ContextAE에서는 threshold 아래로 내려갔다.
+반면 Event Recall은 4/6에서 3/6으로 감소하였다. 특히 GT Event 4는 HourAE에서는 높은 점수를 받았지만 Adaptive ClusterAE에서는 threshold 아래로 내려갔다.
 
 이 결과는 temporal context를 지나치게 세분화할 경우 false alarm이 증가하고, 반대로 context를 지나치게 넓게 정의할 경우 특정 anomaly type이 정상 분포에 희석될 가능성이 있음을 보여준다.
 
@@ -916,7 +916,7 @@ $$
 
 ## 6.4 Event-wise Ranking
 
-P0480의 6개 GT event에 대한 Adaptive ContextAE의 최대 anomaly score percentile은 다음과 같다.
+P0480의 6개 GT event에 대한 Adaptive ClusterAE의 최대 anomaly score percentile은 다음과 같다.
 
 | Event | Max score percentile | Threshold detection |
 |---|---:|---:|
@@ -1053,7 +1053,7 @@ $$
 
 ## 8.4 Ranking과 Threshold Calibration
 
-P0480 Adaptive ContextAE의 PR-AUC는 약 0.464로 anomaly prevalence에 비해 높은 ranking 성능을 보였지만 FA/day는 여전히 12.79로 높았다.
+P0480 Adaptive ClusterAE의 PR-AUC는 약 0.464로 anomaly prevalence에 비해 높은 ranking 성능을 보였지만 FA/day는 여전히 12.79로 높았다.
 
 이는 다음 두 문제가 구분되어야 함을 의미한다.
 
@@ -1451,7 +1451,7 @@ $$
 - 기존 전체-feature P0480 수치는 exploratory result이며 최종 성능으로 사용하지 않는다.
 - 최종 레이블링과 모든 모델 학습은 동일한 11개 core feature로 수행한다.
 - 11개 core feature는 validation label 기반 feature selection이 아니라 사전 operational semantics로 고정한다.
-- RoCA, HourAE, ContextAE 등 기존 결과는 11개 core feature 기준으로 모두 재실행한다.
+- RoCA, HourAE, ClusterAE 등 기존 결과는 11개 core feature 기준으로 모두 재실행한다.
 - 나머지 9개 사업자 레이블링 후 최종 main table을 갱신한다.
 - 최종 방법을 확정한 이후 P0480 Test와 나머지 사업자 Test를 평가한다.
 - Global AE / Global AE + Decontamination ablation을 반드시 추가한다.
