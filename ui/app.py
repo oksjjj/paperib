@@ -427,6 +427,12 @@ def _model_metrics_tag(pred: dict) -> tuple[str, str]:
     model = str(pred.get("model") or pred.get("source") or "model").lower()
     src = str(pred.get("source") or "").lower()
     key = model if model not in ("", "none") else src
+    if key.startswith("cluster"):
+        return "ClusterAE", "#334155"
+    if key.startswith("time"):
+        return "TimeAE", "#334155"
+    if key.startswith("hour"):
+        return "HourAE", "#334155"
     if key.startswith("roca"):
         return "RoCA", "#0f766e"
     if key.startswith("lstm"):
@@ -3164,6 +3170,7 @@ app.layout = html.Div(
                 "borderRadius": "6px",
             },
         ),
+        html.Div(id="model-comparison", style={"marginTop": "12px", "padding": "10px", "border": "1px solid #e2e8f0", "overflowX": "auto"}),
         dcc.Store(id="key-event"),
         dcc.Store(id="key-listener-state"),
         dcc.Store(id="view-range"),
@@ -3181,6 +3188,45 @@ app.layout = html.Div(
     ],
     style={"fontFamily": "sans-serif", "padding": "12px", "maxWidth": "100%"},
 )
+
+
+
+def _model_comparison(plmn):
+    """선택 사업자의 저장된 VALID 결과를 같은 split끼리 비교한다."""
+    columns = [
+        ("vus_pr", "VUS-PR"), ("vus_roc", "VUS-ROC"),
+        ("pr_auc", "PR-AUC"), ("event_f1", "Event-F1"),
+        ("event_precision", "Event-P"), ("event_recall", "Event-R"),
+        ("f1", "Point-F1"), ("precision", "Point-P"),
+        ("recall", "Point-R"), ("false_alarms_per_day", "FA/day"),
+        ("n_gt_events", "GT events"),
+    ]
+    rows = []
+    for name, source in (("HourAE", "hour_ae_valid"),
+                         ("ClusterAE", "cluster_ae_valid"),
+                         ("TimeAE", "time_ae_valid"), ("RoCA", "roca")):
+        doc = load_predictions(plmn, source=source) if plmn else {}
+        metrics = {**(doc.get("paper_metrics") or {}), **(doc.get("metrics") or {})}
+        if str(doc.get("eval_split") or "valid") != "valid":
+            metrics = {}
+        rows.append(html.Tr([html.Td(name)] + [
+            html.Td(_fmt_opt(metrics.get(key))) for key, _ in columns
+        ]))
+    return [
+        html.B("모델별 성능 비교 (VALID)"),
+        html.Div("현재 사업자의 저장된 기본 임계치 평가 결과입니다. 미생성 또는 미정의 값은 —로 표시합니다.",
+                 style={"fontSize": "11px", "marginBottom": "6px"}),
+        html.Table([html.Thead(html.Tr([html.Th("Model")] + [
+            html.Th(label) for _, label in columns
+        ])), html.Tbody(rows)],
+        style={"width": "100%", "textAlign": "center", "borderCollapse": "collapse",
+               "fontSize": "12px"}),
+    ]
+
+
+@app.callback(Output("model-comparison", "children"), Input("dd-plmn", "value"))
+def _update_model_comparison(plmn):
+    return _model_comparison(plmn)
 
 
 @app.callback(
