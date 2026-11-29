@@ -5406,25 +5406,26 @@ app.clientside_callback(
             style.id = 'edit-range-pointer-style';
             document.head.appendChild(style);
         }
-        if (!window.__syncEditRangePointerStyle) {
-            window.__syncEditRangePointerStyle = function() {
-                var style = document.getElementById('edit-range-pointer-style');
-                if (!style) return;
-                var base = (
-                    '#graph .shapelayer path,'
-                    + '#graph .shapelayer rect{'
-                    + 'pointer-events:none !important;}'
-                );
-                if (window.__editRangeMode) {
-                    style.textContent = base
-                        + '#graph .nsewdrag{cursor:default !important;}'
-                        + '#graph .nsewdrag.edge-hit{cursor:ew-resize !important;}'
-                        + '#graph .outline-controllers{display:none !important;}';
-                } else {
-                    style.textContent = base;
-                }
-            };
-        }
+        window.__syncEditRangePointerStyle = function() {
+            var style = document.getElementById('edit-range-pointer-style');
+            if (!style) return;
+            var base = (
+                '#graph .shapelayer path,'
+                + '#graph .shapelayer rect{'
+                + 'pointer-events:none !important;}'
+            );
+            if (window.__editRangeMode) {
+                style.textContent = base
+                    + '#graph .nsewdrag{cursor:default !important;}'
+                    + '#graph .nsewdrag.edge-hit{cursor:ew-resize !important;}'
+                    + '#graph.edge-hit-active,'
+                    + '#graph.edge-hit-active *{'
+                    + 'cursor:ew-resize !important;}'
+                    + '#graph .outline-controllers{display:none !important;}';
+            } else {
+                style.textContent = base;
+            }
+        };
         window.__syncEditRangePointerStyle();
 
         setTimeout(function() {
@@ -5437,9 +5438,20 @@ app.clientside_callback(
             if (gd && window.__installCustomEdgeEdit) {
                 window.__installCustomEdgeEdit();
             }
-            if (gd && mode !== 'edit_range') {
-                var drag = gd.querySelector('.nsewdrag');
-                if (drag) drag.classList.remove('edge-hit');
+            if (mode !== 'edit_range') {
+                var hostClear = document.getElementById('graph');
+                if (hostClear) {
+                    hostClear.style.cursor = '';
+                    hostClear.classList.remove('edge-hit-active');
+                }
+                if (gd) {
+                    gd.style.cursor = '';
+                    var dragLayer = gd.querySelector('.draglayer');
+                    if (dragLayer) dragLayer.style.cursor = '';
+                    gd.querySelectorAll('.nsewdrag.edge-hit').forEach(function(el) {
+                        el.classList.remove('edge-hit');
+                    });
+                }
                 var tip = document.getElementById('edge-drag-tip');
                 if (tip) tip.style.display = 'none';
             }
@@ -5465,25 +5477,26 @@ app.clientside_callback(
             style.id = 'edit-range-pointer-style';
             document.head.appendChild(style);
         }
-        if (!window.__syncEditRangePointerStyle) {
-            window.__syncEditRangePointerStyle = function() {
-                var style = document.getElementById('edit-range-pointer-style');
-                if (!style) return;
-                var base = (
-                    '#graph .shapelayer path,'
-                    + '#graph .shapelayer rect{'
-                    + 'pointer-events:none !important;}'
-                );
-                if (window.__editRangeMode) {
-                    style.textContent = base
-                        + '#graph .nsewdrag{cursor:default !important;}'
-                        + '#graph .nsewdrag.edge-hit{cursor:ew-resize !important;}'
-                        + '#graph .outline-controllers{display:none !important;}';
-                } else {
-                    style.textContent = base;
-                }
-            };
-        }
+        window.__syncEditRangePointerStyle = function() {
+            var style = document.getElementById('edit-range-pointer-style');
+            if (!style) return;
+            var base = (
+                '#graph .shapelayer path,'
+                + '#graph .shapelayer rect{'
+                + 'pointer-events:none !important;}'
+            );
+            if (window.__editRangeMode) {
+                style.textContent = base
+                    + '#graph .nsewdrag{cursor:default !important;}'
+                    + '#graph .nsewdrag.edge-hit{cursor:ew-resize !important;}'
+                    + '#graph.edge-hit-active,'
+                    + '#graph.edge-hit-active *{'
+                    + 'cursor:ew-resize !important;}'
+                    + '#graph .outline-controllers{display:none !important;}';
+            } else {
+                style.textContent = base;
+            }
+        };
         window.__syncEditRangePointerStyle();
 
         // hot reload 후 좌표/snap 수정이 바로 반영되도록 helper를 매번 다시 정의한다.
@@ -5674,21 +5687,24 @@ app.clientside_callback(
                 if (!gd) return null;
                 var rects = [];
                 var fl = gd._fullLayout;
-                var plots = fl && fl._plots;
-                if (plots) {
-                    Object.keys(plots).forEach(function(key) {
-                        var el = plots[key] && plots[key].plot;
-                        if (!el || !el.getBoundingClientRect) return;
-                        var r = el.getBoundingClientRect();
-                        if (r.width > 2 && r.height > 2) rects.push(r);
-                    });
+                var size = fl && fl._size;
+                // plot.getBoundingClientRect는 이 Plotly 버전에서 깨지므로
+                // nsewdrag와 layout._size를 우선 사용한다.
+                var drags = gd.querySelectorAll('.nsewdrag');
+                for (var i = 0; i < drags.length; i++) {
+                    var r2 = drags[i].getBoundingClientRect();
+                    if (r2.width > 2 && r2.height > 2) rects.push(r2);
                 }
-                if (!rects.length) {
-                    var drags = gd.querySelectorAll('.nsewdrag');
-                    for (var i = 0; i < drags.length; i++) {
-                        var r2 = drags[i].getBoundingClientRect();
-                        if (r2.width > 2 && r2.height > 2) rects.push(r2);
-                    }
+                if (!rects.length && size) {
+                    var gdRect = gd.getBoundingClientRect();
+                    return {
+                        left: gdRect.left + size.l,
+                        top: gdRect.top + size.t,
+                        right: gdRect.left + size.l + size.w,
+                        bottom: gdRect.top + size.t + size.h,
+                        width: size.w,
+                        height: size.h
+                    };
                 }
                 if (!rects.length) return null;
                 var left = rects[0].left;
@@ -5866,12 +5882,29 @@ app.clientside_callback(
             };
 
         // 선택 label의 진홍색 edge에서만 ↔ cursor와 가로 drag 편집을 허용한다.
-        if (!window.__installCustomEdgeEdit) {
-            window.__installCustomEdgeEdit = function() {
+        // 매 figure 갱신마다 다시 정의해 edge hit/커서 수정을 즉시 반영한다.
+        window.__installCustomEdgeEdit = function() {
                 var host = document.getElementById('graph');
-                if (!host || host.__customEdgeEditBound) return;
+                if (!host) return;
+                // V3: edge-hit-active CSS로 커서 강제 + hit 판정 보강.
+                if (host.__customEdgeEditBoundV3) return;
+                if (host.__customEdgeHandlers) {
+                    var old = host.__customEdgeHandlers;
+                    host.removeEventListener('pointermove', old.move, true);
+                    host.removeEventListener('pointerdown', old.down, true);
+                    host.removeEventListener('pointerup', old.up, true);
+                    host.removeEventListener('pointercancel', old.up, true);
+                    host.removeEventListener('mousemove', old.move, true);
+                    host.removeEventListener('mousedown', old.down, true);
+                    window.removeEventListener('pointermove', old.winMove, true);
+                    window.removeEventListener('mousemove', old.winMove, true);
+                    window.removeEventListener('pointerup', old.up, true);
+                    window.removeEventListener('mouseup', old.up, true);
+                }
                 host.__customEdgeEditBound = true;
-                var HIT_PX = 18;
+                host.__customEdgeEditBoundV2 = true;
+                host.__customEdgeEditBoundV3 = true;
+                var HIT_PX = 30;
                 var dragState = null;
 
                 function activeGd() {
@@ -5894,12 +5927,35 @@ app.clientside_callback(
                     dragEls(gd).forEach(function(el) {
                         el.classList.toggle('edge-hit', !!on);
                     });
+                    // CSS !important(#graph.edge-hit-active *)로 하위 cursor까지 덮는다.
+                    host.classList.toggle('edge-hit-active', !!on);
+                    var cur = on ? 'ew-resize' : '';
+                    host.style.cursor = cur;
+                    if (gd) gd.style.cursor = cur;
+                    var layer = gd && gd.querySelector('.draglayer');
+                    if (layer) layer.style.cursor = cur;
                 }
 
                 function plotHitRect(gd) {
                     return window.__combinedPlotRect
                         ? window.__combinedPlotRect(gd)
                         : null;
+                }
+
+                function axisPlotRect(gd) {
+                    // x축 d2p와 같은 원점의 픽셀 rect.
+                    var fl = gd && gd._fullLayout;
+                    var size = fl && fl._size;
+                    if (!size) return plotHitRect(gd);
+                    var gdRect = gd.getBoundingClientRect();
+                    return {
+                        left: gdRect.left + size.l,
+                        top: gdRect.top + size.t,
+                        right: gdRect.left + size.l + size.w,
+                        bottom: gdRect.top + size.t + size.h,
+                        width: size.w,
+                        height: size.h
+                    };
                 }
 
                 function ensureTip() {
@@ -6033,17 +6089,40 @@ app.clientside_callback(
 
                 function collectEditEdges(gd) {
                     var meta = (gd.layout && gd.layout.meta) || {};
-                    var edges = meta.edit_edges || [];
-                    if (edges.length) return edges;
                     var shapes = gd.layout.shapes || [];
                     var out = [];
-                    for (var i = 0; i < shapes.length; i++) {
+                    var seen = Object.create(null);
+                    function addEdge(name, index, xFrom) {
+                        var key = name + ':' + index + ':' + (xFrom || '');
+                        if (seen[key]) return;
+                        seen[key] = true;
+                        var item = {name: name, index: index};
+                        if (xFrom) item.xFrom = xFrom;
+                        out.push(item);
+                    }
+                    // meta index는 figure 병합 후 어긋날 수 있어 shape 이름을 우선한다.
+                    var hid = meta.edit_label_id ? String(meta.edit_label_id) : '';
+                    var i;
+                    for (i = 0; i < shapes.length; i++) {
                         var s = shapes[i];
                         if (!s || !s.name) continue;
-                        if (s.name === 'label_highlight_start'
-                            || s.name === 'label_highlight_end') {
-                            out.push({name: s.name, index: i});
+                        var n = String(s.name);
+                        if (n === 'label_highlight_start' || n === 'label_highlight_end') {
+                            addEdge(n, i);
+                            continue;
                         }
+                        if (hid && n === ('label_edge_start:' + hid)) {
+                            addEdge('label_highlight_start', i);
+                        } else if (hid && n === ('label_edge_end:' + hid)) {
+                            addEdge('label_highlight_end', i);
+                        } else if (hid && n === ('label_fill:' + hid)) {
+                            addEdge('label_highlight_start', i, 'x0');
+                            addEdge('label_highlight_end', i, 'x1');
+                        }
+                    }
+                    // meta.edit_edges는 이름이 없을 때만 fallback.
+                    if (!out.length && meta.edit_edges && meta.edit_edges.length) {
+                        return meta.edit_edges.slice();
                     }
                     return out;
                 }
@@ -6054,14 +6133,7 @@ app.clientside_callback(
                     var xa = fl && fl.xaxis;
                     var edges = collectEditEdges(gd);
                     if (!xa || !edges.length) return null;
-                    // clientX와 data 좌표 변환이 맞도록 위쪽 x축 plot rect를 우선 사용한다.
-                    var r = null;
-                    try {
-                        var plot0 = fl._plots && (fl._plots.xy || fl._plots.x2y2);
-                        if (plot0 && plot0.plot && plot0.plot.getBoundingClientRect) {
-                            r = plot0.plot.getBoundingClientRect();
-                        }
-                    } catch (err) {}
+                    var r = axisPlotRect(gd);
                     if (!r || !(r.width > 2)) {
                         r = plotHitRect(gd);
                     }
@@ -6070,10 +6142,11 @@ app.clientside_callback(
                         if (!el) return null;
                         r = el.getBoundingClientRect();
                     }
-                    // y 방향 hit 영역은 쌓인 subplot 전체를 합친 영역으로 본다.
+                    // y는 전체 subplot 합산 영역(+여유)에서 허용한다.
                     var yR = plotHitRect(gd) || r;
+                    var padY = 20;
                     if (clientX < r.left || clientX > r.right ||
-                        clientY < yR.top || clientY > yR.bottom) {
+                        clientY < (yR.top - padY) || clientY > (yR.bottom + padY)) {
                         return null;
                     }
                     var xPx = clientX - r.left;
@@ -6084,7 +6157,9 @@ app.clientside_callback(
                         var info = edges[i];
                         var shape = shapes[info.index];
                         if (!shape) continue;
-                        var xVal = shape.x0 != null ? shape.x0 : shape.x1;
+                        var xVal = (info.xFrom === 'x1')
+                            ? (shape.x1 != null ? shape.x1 : shape.x0)
+                            : (shape.x0 != null ? shape.x0 : shape.x1);
                         var edgePx = toAxisPx(xa, xVal);
                         if (edgePx == null || isNaN(edgePx)) continue;
                         var dist = Math.abs(edgePx - xPx);
@@ -6120,24 +6195,21 @@ app.clientside_callback(
 
                 function xFromClientX(gd, clientX) {
                     var xa = gd._fullLayout.xaxis;
-                    var r = null;
-                    try {
-                        var fl = gd._fullLayout;
-                        var plot0 = fl._plots && (fl._plots.xy || fl._plots.x2y2);
-                        if (plot0 && plot0.plot && plot0.plot.getBoundingClientRect) {
-                            r = plot0.plot.getBoundingClientRect();
-                        }
-                    } catch (err) {}
-                    if (!r || !(r.width > 2)) {
-                        r = plotHitRect(gd);
-                    }
+                    if (!xa) return null;
+                    var r = axisPlotRect(gd) || plotHitRect(gd);
                     if (!r) {
                         var el = dragEl(gd);
                         if (!el) return null;
                         r = el.getBoundingClientRect();
                     }
                     var xPx = Math.max(0, Math.min(r.width, clientX - r.left));
-                    return xa.p2d(xPx);
+                    try {
+                        if (typeof xa.p2d === 'function') return xa.p2d(xPx);
+                        if (typeof xa.p2c === 'function' && typeof xa.c2d === 'function') {
+                            return xa.c2d(xa.p2c(xPx));
+                        }
+                    } catch (err) {}
+                    return null;
                 }
 
                 function sameX(a, b) {
@@ -6323,6 +6395,12 @@ app.clientside_callback(
                     if (dragState) onMove(ev);
                 }
 
+                host.__customEdgeHandlers = {
+                    move: onMove,
+                    down: onDown,
+                    up: onUp,
+                    winMove: onWindowMove
+                };
                 host.addEventListener('pointermove', onMove, true);
                 host.addEventListener('pointerdown', onDown, true);
                 host.addEventListener('pointerup', onUp, true);
@@ -6334,7 +6412,6 @@ app.clientside_callback(
                 window.addEventListener('mouseup', onUp, true);
                 window.addEventListener('pointerup', onUp, true);
             };
-        }
 
         // pan/zoom 시간창이 데이터 범위 [tmin,tmax] 밖으로 나가지 않도록 제한한다.
         // drag 중 매 tick마다가 아니라 최종 relayout에서만 보정해 사용자 gesture와 충돌하지 않게 한다.
@@ -6928,17 +7005,17 @@ app.clientside_callback(
                 var host = document.getElementById('graph');
                 if (!host) return;
                 window.__cacheLabelBandTips(gd);
-                // V5: tip sticky(넓은 hit + 지연 hide)로 미세 움직임에도 유지.
-                if (host.__labelBandTipBoundV5) return;
+                // V7: 보이는 shape 기준 hit + x좌표를 subplot size 기준으로 맞춤.
+                if (host.__labelBandTipBoundV7) return;
                 if (host.__labelBandTipMove) {
                     host.removeEventListener('pointermove', host.__labelBandTipMove, true);
                     host.removeEventListener('pointerleave', host.__labelBandTipLeave, true);
                 }
-                host.__labelBandTipBoundV5 = true;
+                host.__labelBandTipBoundV7 = true;
                 var raf = null;
                 var lastText = '';
                 var hideTimer = null;
-                var sticky = null; // {track, tip, text, id, until}
+                var sticky = null; // {track, tip, id, until}
 
                 function ensureTip() {
                     var tip = document.getElementById('label-band-tip');
@@ -6976,13 +7053,12 @@ app.clientside_callback(
                     sticky = null;
                 }
 
-                function hideTip() {
-                    // 트랙/라벨을 잠깐 벗어나도 바로 끄지 않는다.
+                function scheduleHide(ms) {
                     if (hideTimer) return;
                     hideTimer = setTimeout(function() {
                         hideTimer = null;
                         hideTipNow();
-                    }, 280);
+                    }, ms == null ? 120 : ms);
                 }
 
                 function cancelHide() {
@@ -7012,8 +7088,8 @@ app.clientside_callback(
                         var fl = gd0._fullLayout;
                         var plots = fl && fl._plots;
                         if (!plots) return null;
-                        // human/model 트랙이 얇아서 세로 여유를 넉넉히 둔다.
-                        var padY = 36;
+                        // human/model 트랙이 얇아서 세로 여유를 둔다.
+                        var padY = 28;
                         var keys = Object.keys(plots);
                         var bands = [];
                         for (var i = 0; i < keys.length; i++) {
@@ -7114,14 +7190,13 @@ app.clientside_callback(
                 function clientXToMs(gd0, clientX) {
                     var fl = gd0._fullLayout;
                     var xa = fl && fl.xaxis;
-                    if (!xa) return NaN;
-                    var bb = (window.__combinedPlotRect && window.__combinedPlotRect(gd0));
-                    if (!bb) {
-                        var layer = gd0.querySelector('.nsewdrag') || gd0;
-                        bb = layer.getBoundingClientRect();
-                    }
-                    var px = clientX - bb.left;
-                    if (px < 0 || px > bb.width) return NaN;
+                    var size = fl && fl._size;
+                    if (!xa || !size) return NaN;
+                    // subplotBandRect와 같은 원점(size.l)을 써야 tip 시간과 shape가 맞는다.
+                    var gdRect = gd0.getBoundingClientRect();
+                    var px = clientX - (gdRect.left + size.l);
+                    if (px < -2 || px > size.w + 2) return NaN;
+                    px = Math.max(0, Math.min(size.w, px));
                     var xVal = null;
                     try {
                         if (typeof xa.p2d === 'function') xVal = xa.p2d(px);
@@ -7133,7 +7208,7 @@ app.clientside_callback(
                 }
 
                 function stickyTolMs(gd0) {
-                    // 화면에서 약 28px 정도를 시간 여유로 환산해 살짝 벗어나도 유지한다.
+                    // 점 라벨/경계는 약 18px 여유. 구간 내부(dist=0)는 tol과 무관하게 잡는다.
                     var fl = gd0._fullLayout;
                     var xa = fl && fl.xaxis;
                     var size = fl && fl._size;
@@ -7141,42 +7216,84 @@ app.clientside_callback(
                     var r1 = xa && xa.range ? plotXToMs(xa.range[1]) : NaN;
                     var winMs = (isFinite(r0) && isFinite(r1)) ? Math.abs(r1 - r0) : 86400000;
                     var width = (size && size.w) ? size.w : 800;
-                    var pxTol = 28;
-                    return Math.max(
-                        30 * 60 * 1000,
-                        winMs * 0.02,
-                        (winMs / Math.max(width, 1)) * pxTol
-                    );
+                    var pxMs = (winMs / Math.max(width, 1)) * 18;
+                    return Math.max(15 * 60 * 1000, Math.min(pxMs, winMs * 0.03));
+                }
+
+                function tipDist(t, ms) {
+                    var s = +t.s_ms, e = +t.e_ms;
+                    if (!isFinite(s)) return Infinity;
+                    if (!isFinite(e)) e = s;
+                    if (t.kind === 'point' || s === e) return Math.abs(ms - s);
+                    var lo = Math.min(s, e), hi = Math.max(s, e);
+                    if (ms < lo) return lo - ms;
+                    if (ms > hi) return ms - hi;
+                    return 0;
+                }
+
+                function enrichTip(tip, track) {
+                    if (!tip) return tip;
+                    var cached = track === 'human'
+                        ? (window.__labelTipsCache || [])
+                        : (window.__predTipsCache || []);
+                    for (var i = 0; i < cached.length; i++) {
+                        var ct = cached[i];
+                        if (!ct || String(ct.id) !== String(tip.id)) continue;
+                        // 표시 문구/사유만 cache에서 보강하고, hit 좌표(s_ms/e_ms)는 유지한다.
+                        return Object.assign({}, tip, {
+                            start: ct.start || tip.start,
+                            end: ct.end || tip.end,
+                            reason: ct.reason || tip.reason,
+                            kind: tip.kind || ct.kind
+                        });
+                    }
+                    return tip;
+                }
+
+                function mergeTips(cacheTips, shapeTips) {
+                    var byId = Object.create(null);
+                    var list = [];
+                    function add(t) {
+                        if (!t || t.id == null || t.id === '') return;
+                        var id = String(t.id);
+                        if (byId[id]) {
+                            byId[id] = Object.assign({}, byId[id], t);
+                            return;
+                        }
+                        byId[id] = t;
+                        list.push(id);
+                    }
+                    (cacheTips || []).forEach(add);
+                    (shapeTips || []).forEach(add);
+                    return list.map(function(id) { return byId[id]; });
                 }
 
                 function pickTip(tips, ms, gd0) {
                     if (!tips || !tips.length || !isFinite(ms)) return null;
-                    var edgeTol = stickyTolMs(gd0);
-                    var edgeBest = null, edgeDist = Infinity;
-                    var rangeBest = null, rangeW = Infinity;
+                    var tol = stickyTolMs(gd0);
+                    var best = null;
+                    var bestScore = Infinity;
                     for (var i = 0; i < tips.length; i++) {
                         var t = tips[i] || {};
+                        var dist = tipDist(t, ms);
+                        // 구간 안은 무조건 후보. 점/경계만 tol 적용.
+                        if (dist > 0 && dist > tol) continue;
                         var s = +t.s_ms, e = +t.e_ms;
-                        if (!isFinite(s)) continue;
                         if (!isFinite(e)) e = s;
-                        if (t.kind === 'point' || s === e) {
-                            var dist = Math.abs(ms - s);
-                            if (dist <= edgeTol && dist < edgeDist) {
-                                edgeDist = dist;
-                                edgeBest = t;
-                            }
-                            continue;
-                        }
-                        var lo = Math.min(s, e) - edgeTol;
-                        var hi = Math.max(s, e) + edgeTol;
-                        if (ms < lo || ms > hi) continue;
-                        var w = Math.max(s, e) - Math.min(s, e);
-                        if (w < rangeW) {
-                            rangeW = w;
-                            rangeBest = t;
+                        var width = Math.abs(e - s);
+                        var score = dist * 1e9 + width;
+                        if (score < bestScore) {
+                            bestScore = score;
+                            best = t;
                         }
                     }
-                    return edgeBest || rangeBest;
+                    return best;
+                }
+
+                function nearTip(t, ms, gd0) {
+                    if (!t) return false;
+                    var dist = tipDist(t, ms);
+                    return dist === 0 || dist <= stickyTolMs(gd0);
                 }
 
                 function formatHoverTime(ms) {
@@ -7340,62 +7457,49 @@ app.clientside_callback(
                     }
                     var gd0 = host.querySelector('.js-plotly-plot');
                     if (!gd0 || !gd0._fullLayout) {
-                        hideTip();
+                        scheduleHide(80);
                         return;
                     }
                     window.__cacheLabelBandTips(gd0);
                     var info = trackInfo(gd0, ev.clientX, ev.clientY);
                     if (!info || (info.track !== 'human' && info.track !== 'model')) {
-                        hideTip();
+                        scheduleHide(100);
                         return;
                     }
                     var ms = clientXToMs(gd0, ev.clientX);
                     if (!isFinite(ms)) {
-                        hideTip();
+                        scheduleHide(80);
                         return;
                     }
-                    var tips = info.track === 'human'
+                    var cacheTips = info.track === 'human'
                         ? (window.__labelTipsCache || [])
                         : (window.__predTipsCache || []);
-                    if (!tips.length) {
-                        tips = tipsFromShapes(gd0, info.track);
-                    }
+                    // 화면에 그려진 shape를 항상 합친다(meta 누락/시간 어긋남 보완).
+                    var tips = mergeTips(cacheTips, tipsFromShapes(gd0, info.track));
                     var hit = pickTip(tips, ms, gd0);
-                    // 잠깐 빗나가도 같은 트랙이면 직전 tip을 유지한다.
+                    // 같은 라벨 위에서만 아주 잠깐 sticky. 다른 라벨로는 유지하지 않는다.
                     if (!hit && sticky
                         && sticky.track === info.track
-                        && sticky.until > Date.now()) {
+                        && sticky.until > Date.now()
+                        && nearTip(sticky.tip, ms, gd0)) {
                         hit = sticky.tip;
                     }
                     if (!hit) {
-                        hideTip();
+                        scheduleHide(100);
                         return;
                     }
-                    if (info.track === 'human' && !hit.reason && window.__labelTipsCache) {
-                        for (var ri = 0; ri < window.__labelTipsCache.length; ri++) {
-                            var rt = window.__labelTipsCache[ri];
-                            if (rt && String(rt.id) === String(hit.id) && rt.reason) {
-                                hit = Object.assign({}, hit, {
-                                    reason: rt.reason,
-                                    start: rt.start || hit.start,
-                                    end: rt.end || hit.end
-                                });
-                                break;
-                            }
-                        }
-                    }
+                    hit = enrichTip(hit, info.track);
                     var text = formatTip(hit, info.track, ms);
                     if (!text) {
-                        hideTip();
+                        scheduleHide(80);
                         return;
                     }
                     cancelHide();
                     sticky = {
                         track: info.track,
                         tip: hit,
-                        text: text,
                         id: String(hit.id || ''),
-                        until: Date.now() + 700
+                        until: Date.now() + 180
                     };
                     if (text === lastText) {
                         var tip0 = ensureTip();
@@ -7413,7 +7517,7 @@ app.clientside_callback(
                 }
 
                 function onLeave() {
-                    hideTip();
+                    scheduleHide(60);
                 }
 
                 host.__labelBandTipMove = onMove;

@@ -1,8 +1,151 @@
 {
   "plmn": "P1921",
   "rank": 6,
-  "updated_at": "2026-11-15T11:01:17.105155+00:00",
+  "updated_at": "2026-11-29T08:29:47.485302+00:00",
   "labels": [
+    {
+      "id": "3579d306",
+      "kind": "range",
+      "start": "2026-05-30T03:30:00+00:00",
+      "end": "2026-05-30T05:40:00+00:00",
+      "updated_at": "2026-11-29T08:29:47.485260+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855",
+        "M037"
+      ],
+      "note": ""
+    },
+    {
+      "id": "767ff2f2",
+      "kind": "range",
+      "start": "2026-05-30T12:50:00+00:00",
+      "end": "2026-05-31T04:05:00+00:00",
+      "updated_at": "2026-11-29T08:29:09.326821+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855",
+        "M037"
+      ],
+      "note": ""
+    },
+    {
+      "id": "a273b94d",
+      "kind": "range",
+      "start": "2026-05-31T20:05:00+00:00",
+      "end": "2026-06-01T02:45:00+00:00",
+      "updated_at": "2026-11-29T03:31:57.838639+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855",
+        "M037"
+      ],
+      "note": ""
+    },
+    {
+      "id": "8adcaee2",
+      "kind": "range",
+      "start": "2026-06-01T14:55:00+00:00",
+      "end": "2026-06-02T02:55:00+00:00",
+      "updated_at": "2026-11-29T03:39:54.132903+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855",
+        "M037"
+      ],
+      "note": ""
+    },
+    {
+      "id": "5f58bb03",
+      "kind": "range",
+      "start": "2026-06-07T15:10:00+00:00",
+      "end": "2026-06-07T15:35:00+00:00",
+      "updated_at": "2026-11-29T03:34:22.106833+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M843",
+        "M855"
+      ],
+      "note": ""
+    },
+    {
+      "id": "a1212cfd",
+      "kind": "range",
+      "start": "2026-06-08T14:45:00+00:00",
+      "end": "2026-06-08T15:05:00+00:00",
+      "updated_at": "2026-11-29T08:17:57.639819+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M843"
+      ],
+      "note": ""
+    },
+    {
+      "id": "b868776f",
+      "kind": "range",
+      "start": "2026-06-22T11:10:00+00:00",
+      "end": "2026-06-22T11:30:00+00:00",
+      "updated_at": "2026-11-29T08:18:38.351276+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M843"
+      ],
+      "note": ""
+    },
+    {
+      "id": "c7d4373d",
+      "kind": "range",
+      "start": "2026-06-25T20:30:00+00:00",
+      "end": "2026-06-26T02:20:00+00:00",
+      "updated_at": "2026-11-29T08:19:28.413224+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855"
+      ],
+      "note": ""
+    },
+    {
+      "id": "ce9fe5bd",
+      "kind": "range",
+      "start": "2026-06-28T03:15:00+00:00",
+      "end": "2026-06-28T15:30:00+00:00",
+      "updated_at": "2026-11-29T08:21:01.506289+00:00",
+      "reasons": [
+        "attempt_spike",
+        "fail_surge"
+      ],
+      "fail_metrics": [
+        "M855",
+        "M185",
+        "M843",
+        "M874"
+      ],
+      "note": ""
+    },
     {
       "id": "e65b8a0c",
       "kind": "range",

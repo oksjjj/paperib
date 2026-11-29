@@ -1,8 +1,152 @@
 {
   "plmn": "P0139",
   "rank": 8,
-  "updated_at": "2026-11-15T11:06:07.576152+00:00",
+  "updated_at": "2026-11-29T10:21:16.433206+00:00",
   "labels": [
+    {
+      "id": "fe4d16e2",
+      "kind": "range",
+      "start": "2026-05-01T13:10:00+00:00",
+      "end": "2026-05-01T13:45:00+00:00",
+      "updated_at": "2026-11-29T10:15:21.789855+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "50473704",
+      "kind": "range",
+      "start": "2026-05-19T17:35:00+00:00",
+      "end": "2026-05-19T17:55:00+00:00",
+      "updated_at": "2026-11-29T10:15:58.467977+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "3290aba0",
+      "kind": "point",
+      "start": "2026-05-25T12:20:00+00:00",
+      "end": "2026-05-25T12:20:00+00:00",
+      "updated_at": "2026-11-29T10:16:21.331072+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "44ca165a",
+      "kind": "range",
+      "start": "2026-06-01T17:05:00+00:00",
+      "end": "2026-06-01T17:35:00+00:00",
+      "updated_at": "2026-11-29T10:16:47.373168+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "bdd3c06f",
+      "kind": "range",
+      "start": "2026-06-08T16:40:00+00:00",
+      "end": "2026-06-08T18:20:00+00:00",
+      "updated_at": "2026-11-29T10:17:11.683578+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "093c6920",
+      "kind": "range",
+      "start": "2026-06-11T13:05:00+00:00",
+      "end": "2026-06-11T13:55:00+00:00",
+      "updated_at": "2026-11-29T10:17:51.867398+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "511ff82d",
+      "kind": "range",
+      "start": "2026-06-14T13:10:00+00:00",
+      "end": "2026-06-14T13:35:00+00:00",
+      "updated_at": "2026-11-29T10:18:16.260002+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "ebc678c3",
+      "kind": "range",
+      "start": "2026-06-28T17:45:00+00:00",
+      "end": "2026-06-28T18:10:00+00:00",
+      "updated_at": "2026-11-29T10:18:45.987984+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "8f3fa7df",
+      "kind": "range",
+      "start": "2026-06-30T05:05:00+00:00",
+      "end": "2026-06-30T05:15:00+00:00",
+      "updated_at": "2026-11-29T10:19:09.134466+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "b13e95ff",
+      "kind": "range",
+      "start": "2026-06-30T05:35:00+00:00",
+      "end": "2026-06-30T06:05:00+00:00",
+      "updated_at": "2026-11-29T10:19:20.441591+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "8a890f95",
+      "kind": "range",
+      "start": "2026-06-30T07:45:00+00:00",
+      "end": "2026-06-30T11:30:00+00:00",
+      "updated_at": "2026-11-29T10:19:30.948657+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
+    {
+      "id": "38f0d5be",
+      "kind": "range",
+      "start": "2026-06-30T13:15:00+00:00",
+      "end": "2026-06-30T15:05:00+00:00",
+      "updated_at": "2026-11-29T10:21:16.433162+00:00",
+      "reasons": [
+        "attempt_drop"
+      ],
+      "fail_metrics": [],
+      "note": ""
+    },
     {
       "id": "cf7dc578",
       "kind": "range",
