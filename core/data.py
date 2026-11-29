@@ -235,7 +235,7 @@ def prepare_unlabeled_base(
     train_ratio: float = DEFAULT_TRAIN_RATIO,
     valid_ratio: float = DEFAULT_VALID_RATIO,
 ) -> dict[str, Any]:
-    """HourAE/ContextAE가 공유하는 라벨 없는 기본 데이터 묶음을 만든다.
+    """HourAE/ClusterAE/TimeAE가 공유하는 라벨 없는 기본 데이터 묶음을 만든다.
 
     raw 로딩, 11개 core feature 선택, NaN/±inf 처리, UTC/KST 시간 변환,
     시간순 split까지만 공통으로 수행한다. hour/slot/context 계산과 scaler fit은
