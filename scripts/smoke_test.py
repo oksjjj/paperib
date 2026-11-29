@@ -121,6 +121,24 @@ def main() -> None:
 
     check("TimeAE two-stage fit and scoring", _time_forward)
 
+    def _dual_forward() -> None:
+        from models.dualae.run_plmn import causal_windows, fit_branch
+        from models.hourae.training import Config
+        cfg = Config(stage1_epochs=1, final_epochs=1)
+        device = torch.device("cpu")
+        rng = np.random.default_rng(2)
+        attempt = rng.normal(size=40)
+        windows = causal_windows(attempt, 12)
+        assert windows.shape == (29, 12)
+        assert np.array_equal(windows[0], attempt[:12])
+        assert np.array_equal(windows[-1], attempt[-12:])
+        _, tz, _ = fit_branch(windows, np.zeros((29, 2)), 25, cfg, device, "temporal smoke")
+        _, pz, _ = fit_branch(rng.normal(size=(40, 10)), np.zeros((40, 3)), 32, cfg, device, "point smoke")
+        z = np.fmax(np.pad(tz, (11, 0), constant_values=np.nan), pz)
+        assert z.shape == (40,) and np.isfinite(z).all()
+
+    check("DualAE causal window and independent branch training", _dual_forward)
+
     def _roca_forward() -> None:
         cfg = RoCAConfig(input_channels=len(CORE_FEATURES))
         block = np.zeros((64, len(CORE_FEATURES)), dtype=np.float32)
