@@ -3210,7 +3210,7 @@ def _model_comparison(plmn):
         if str(doc.get("eval_split") or "valid") != "valid":
             metrics = {}
         rows.append(html.Tr([html.Td(name)] + [
-            html.Td(_fmt_opt(metrics.get(key))) for key, _ in columns
+            html.Td(_fmt_opt(metrics.get(key), digits=0 if key == "n_gt_events" else 4)) for key, _ in columns
         ]))
     return [
         html.B("모델별 성능 비교 (VALID)"),
