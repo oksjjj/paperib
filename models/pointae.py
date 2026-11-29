@@ -1,4 +1,4 @@
-"""HourAE와 ContextAE가 공유하는 point-wise AutoEncoder 및 학습 유틸리티."""
+"""HourAE와 ClusterAE가 공유하는 point-wise AutoEncoder 및 학습 유틸리티."""
 
 from __future__ import annotations
 
@@ -199,7 +199,7 @@ def fit_decontaminated_group(
     x1 = stage1_scaler.transform(x_raw).astype(np.float32)
     # Stage-1은 그룹마다 서로 다른 난수 초기화를 사용한다.
     # cfg.seed는 전체 실험의 기준 seed이고, group_seed는 HourAE에서는 hour,
-    # ContextAE에서는 context_id이다. 따라서 서로 다른 그룹의 AE가 우연히
+    # ClusterAE에서는 context_id이다. 따라서 서로 다른 그룹의 AE가 우연히
     # 완전히 같은 초기 weight와 DataLoader shuffle 순서에서 시작하지 않도록 한다.
     # 예: cfg.seed=2, hour=5이면 Stage-1 seed는 7이다.
     stage1_seed = int(cfg.seed) + int(group_seed)
