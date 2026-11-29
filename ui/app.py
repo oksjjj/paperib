@@ -473,7 +473,7 @@ def _threshold_evaluation_table(pred: dict) -> Any | None:
     return html.Div(
         [
             html.Div(
-                "ContextAE threshold comparison (validation)",
+                "ClusterAE threshold comparison (validation)",
                 style={"fontWeight": "700", "marginBottom": "4px"},
             ),
             html.Div(
