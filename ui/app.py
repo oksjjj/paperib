@@ -62,6 +62,7 @@ from ui.ui_labels import (  # noqa: E402
     LABEL_REASON_CODES,
     LABEL_REASON_DEFS,
     add_label,
+    label_band_tips,
     label_highlight_overlays,
     label_line,
     labels_missing_reasons,
@@ -82,6 +83,7 @@ from ui.ui_predictions import (  # noqa: E402
     ensure_score_column,
     list_prediction_sources,
     load_predictions,
+    pred_band_tips,
     pred_chrono_split_tag,
     pred_line,
     primary_threshold_label,
@@ -117,6 +119,8 @@ state: dict = {
     "metrics": [],
     # 현재 실제 그래프에 그리고 있는 metric 목록이다. 빈 목록이면 아무 metric도 그리지 않는다.
     "visible_metrics": [],
+    # 현재 figure data에 들어 있는 metric(숨김 포함). 필터 show/hide restyle 기준이다.
+    "plotted_metrics": [],
     # 현재 선택한 모델 결과에서 필터 대상으로 허용되는 metric 집합이다. None이면 전체를 허용한다.
     "metric_universe": None,
     "metric_rev": 0,
@@ -128,6 +132,10 @@ state: dict = {
     "y_min": None,
     "y_max": None,
     "y_auto": True,
+    # score subplot 수동 Y: 기본은 자동, 적용 시 0 ~ score_y_max 고정
+    "score_y_min": None,
+    "score_y_max": None,
+    "score_y_auto": True,
     "y_gen": 0,
     "y_rendered": None,
     "zoom_guard_until": 0.0,
@@ -793,12 +801,21 @@ def _metrics_by_view_sum() -> list[str]:
     return active + inactive
 
 
-def _metric_filter_ui() -> tuple[list[dict], list[str]]:
-    """metric universe 전체를 checklist options로 만들고 현재 선택값을 함께 반환한다. 확대 구간에서 값이 0이어도 options에서 제거하지 않는다."""
-    ranked = _metrics_by_view_sum()
-    selected = [m for m in (state.get("visible_metrics") or []) if m]
-    keep = [m for m in selected if m not in ranked]
-    ordered = ranked + keep
+def _metric_filter_ui(*, rank: bool = False) -> tuple[list[dict], list[str]]:
+    """metric universe 전체를 checklist options로 만들고 현재 선택값을 함께 반환한다.
+
+    rank=True면 현재 화면 합계 순으로 정렬한다. 사업자 전환처럼 급할 때는 False로 둔다.
+    """
+    if rank:
+        ranked = _metrics_by_view_sum()
+        selected = [m for m in (state.get("visible_metrics") or []) if m]
+        keep = [m for m in selected if m not in ranked]
+        ordered = ranked + keep
+    else:
+        ordered = list(_metric_universe())
+        selected = [m for m in (state.get("visible_metrics") or []) if m]
+        keep = [m for m in selected if m not in ordered]
+        ordered = ordered + keep
     opts = [{"label": display_metric(m), "value": m} for m in ordered]
     selected_set = set(selected)
     vals = [m for m in ordered if m in selected_set]
@@ -957,7 +974,11 @@ def _interval_hit_at_time(
 
 
 def _select_or_toggle_label_hit(hit: dict, click_mode: str):
-    """그래프에서 클릭한 전문가 label을 선택하거나 같은 항목을 다시 누르면 highlight를 해제한다. 구간 편집 모드에서는 edge drag가 끊기지 않도록 재클릭해도 선택을 유지한다."""
+    """그래프에서 클릭한 전문가 label을 선택하거나 같은 항목을 다시 누르면 highlight를 해제한다.
+
+    구간 편집 모드만 figure를 다시 그리고, 일반 선택은 clientside가 shape 색만 바꿔
+    클릭 체감을 빠르게 한다.
+    """
     state["label_range_anchor"] = None
     kind = (hit.get("kind") or "point").lower()
     tag = "점" if kind == "point" else "구간"
@@ -981,7 +1002,7 @@ def _select_or_toggle_label_hit(hit: dict, click_mode: str):
         _bump_hi_rev()
         _store_draft_reasons([], [], "")
         return (
-            _build_graph(click_mode, light=True),
+            no_update,
             no_update,
             None,
             "라벨 선택이 해제되었습니다.",
@@ -995,14 +1016,21 @@ def _select_or_toggle_label_hit(hit: dict, click_mode: str):
     # 지연되어 도착한 plotly_relayout 이벤트가 방금 만든 highlight를 되돌리지 못하게 막는다.
     _arm_select_guard()
     if click_mode == "edit_range":
-        status = f"선택 ({tag}): {label_line(hit)} — 빨간 경계를 드래그하세요."
-    else:
-        status = f"선택 ({tag}): {label_line(hit)} · 「선택 구간으로 줌」으로 확대"
+        # edge index가 필요하므로 이 모드만 figure를 다시 만든다.
+        return (
+            _build_graph(click_mode, light=True),
+            _label_options(),
+            hit["id"],
+            f"선택 ({tag}): {label_line(hit)} — 빨간 경계를 드래그하세요.",
+            _cancel_style(click_mode),
+            no_update,
+            no_update,
+        )
     return (
-        _build_graph(click_mode, light=True),
-        _label_options(),
+        no_update,
+        no_update,
         hit["id"],
-        status,
+        f"선택 ({tag}): {label_line(hit)} · 「선택 구간으로 줌」으로 확대",
         _cancel_style(click_mode),
         no_update,
         no_update,
@@ -1035,10 +1063,9 @@ def _zoom_to_label_item(item: dict) -> None:
     state["x_full_view"] = False
     state.pop("_offscreen_cleared", None)
     _bump_hi_rev()
-    _reset_y()
+    _refit_auto_y_axes()
     # 줌인/전체와 마찬가지로 layout uirevision을 갱신해야 Plotly.react가 새 x축과
-    # _reset_y()에서 계산한 새 Y 자동 범위를 받아들인다. uirevision이 그대로면
-    # 이전 metric/score y축 범위를 계속 유지할 수 있다.
+    # 자동 Y 범위를 받아들인다. uirevision이 그대로면 이전 축 범위를 유지할 수 있다.
     state["x_gen"] = int(state.get("x_gen") or 0) + 1
     state["_force_ui_rev"] = time.time()
     _arm_select_guard()
@@ -1066,7 +1093,7 @@ def _zoom_to_model_pred_item(item: dict) -> None:
     state["selected_pred_id"] = item.get("id")
     state["x_full_view"] = False
     state.pop("_offscreen_cleared", None)
-    _reset_y()
+    _refit_auto_y_axes()
     state["x_gen"] = int(state.get("x_gen") or 0) + 1
     state["_force_ui_rev"] = time.time()
     _arm_select_guard()
@@ -1082,7 +1109,7 @@ def _zoom_to_chrono_split(which: str) -> bool:
         state["x_full_view"] = True
         state["label_range_anchor"] = None
         state.pop("_offscreen_cleared", None)
-        _reset_y()
+        _refit_auto_y_axes()
         state["x_gen"] = int(state.get("x_gen") or 0) + 1
         state["_force_ui_rev"] = time.time()
         return True
@@ -1101,7 +1128,7 @@ def _zoom_to_chrono_split(which: str) -> bool:
     state["x_full_view"] = False
     state["label_range_anchor"] = None
     state.pop("_offscreen_cleared", None)
-    _reset_y()
+    _refit_auto_y_axes()
     # figure를 통째로 교체하는 동작은 새 uirevision이 필요하며 axis-cmd만 보내면 무시될 수 있다.
     state["x_gen"] = int(state.get("x_gen") or 0) + 1
     state["_force_ui_rev"] = time.time()
@@ -1258,13 +1285,16 @@ def _model_label_axis_row() -> int:
     return 4
 
 
-def _build_graph(click_mode: str, *, light: bool = False):
+def _build_graph(
+    click_mode: str,
+    *,
+    light: bool = False,
+    hover_values: bool | None = None,
+):
     """그래프 figure를 만든다.
 
-    light=True: highlight/커서 등 overlay만 바뀐 경우.
-      - 비싼 ranked hover를 끄고
-      - datarevision(fig_gen)을 올리지 않아 WebGL trace 재생성을 피한다.
-    light=False: zoom/metric/label 내용 등 trace 데이터가 바뀌는 경우.
+    light=True: datarevision(fig_gen)을 올리지 않아 WebGL trace 재생성을 피한다.
+    hover_values: None이면 (not light). metric tip(이름·%)이 필요하면 True로 둔다.
     """
     if state["df"] is None or state["doc"] is None:
         return _empty_figure()
@@ -1273,18 +1303,24 @@ def _build_graph(click_mode: str, *, light: bool = False):
         f"#{state['rank']:03d} {display_plmn(state['plmn'])} | "
         f"labels={len(state['doc']['labels'])}"
     )
+    # 체크된 metric만 그려 사업자 전환·필터 응답을 가볍게 한다.
+    universe = _metric_universe()
+    visible_metrics = _plot_metrics()
+    state["plotted_metrics"] = list(visible_metrics)
+    want_hover = (not light) if hover_values is None else bool(hover_values)
     fig = build_figure(
         state["df"],
         state["doc"],
-        metrics=_plot_metrics(),
+        metrics=visible_metrics,
+        hover_metrics=visible_metrics,
         color_metrics=state.get("metrics") or None,
         start=state["zoom_start"],
         end=state["zoom_end"],
         title=title,
-        # light 경로에서는 순위 hover 생성을 생략해 선택/해제 응답을 빠르게 한다.
-        hover_values=not light,
+        hover_values=want_hover,
         max_metrics=-1,
-        max_points=MAX_POINTS,
+        # 전체 보기는 point를 줄여 사업자 전환·첫 화면 응답을 빠르게 한다.
+        max_points=(max(500, MAX_POINTS // 2) if state.get("x_full_view") else MAX_POINTS),
         show_labels=True,
         highlight_id=state.get("highlight_id"),
         predictions=_predictions_for_display(),
@@ -1353,7 +1389,7 @@ def _build_graph(click_mode: str, *, light: bool = False):
     y_locked = True
     y_bounds = _effective_y_bounds()
     # score 패널은 항상 자리를 확보하며 score가 없으면 y 범위가 None일 수 있다.
-    score_bounds = _visible_score_y_bounds() if _has_score_panel() else None
+    score_bounds = _effective_score_y_bounds() if _has_score_panel() else None
     state["y_rendered"] = y_bounds
     state["score_y_rendered"] = score_bounds
     metric_row = _metric_axis_row()
@@ -1434,25 +1470,26 @@ def _build_graph(click_mode: str, *, light: bool = False):
 
     if state.get("highlight_id"):
         item = _label_by_id(state["highlight_id"])
-        if item is not None:
+        if item is not None and click_mode == "edit_range":
+            # 일반 선택은 human 트랙 fill/edge 색만 바꾼다.
+            # 전체 높이 빨간선은 쓰지 않고, 구간 편집 모드에서만 드래그용 edge를 둔다.
             before = len(fig.layout.shapes or ())
-            # label edge drag는 custom JS가 직접 hit-test하므로 Plotly 기본 shape edit 기능은 끈다.
             hs, hn = label_highlight_overlays(
                 item,
                 editable=False,
-                line_width=4 if click_mode == "edit_range" else 1,
+                line_width=4,
                 row=_label_axis_row(),
             )
             for s in hs:
                 fig.add_shape(**s)
             for a in hn:
                 fig.add_annotation(**a)
-            if click_mode == "edit_range" and len(hs) >= 2:
+            if len(hs) >= 2:
                 state["highlight_shape_idxs"] = {
                     "start": before,
                     "end": before + 1,
                 }
-            elif click_mode == "edit_range" and len(hs) == 1:
+            elif len(hs) == 1:
                 state["highlight_shape_idxs"] = {
                     "start": before,
                     "end": before,
@@ -1495,6 +1532,25 @@ def _build_graph(click_mode: str, *, light: bool = False):
         "edit_edges": [],
         "data_x": [str(to_plot_time(tmin)), str(to_plot_time(tmax))],
         "zoom_x": [str(x0_plot), str(x1_plot)],
+        # clientside metric filter가 uid로 visible/hover를 맞출 때 사용한다.
+        "metric_universe": list(universe),
+        "visible_metrics": list(visible_metrics),
+        "plotted_metrics": list(visible_metrics),
+        # 하단 human/model 트랙 hover tip(날짜·시간·사유).
+        "label_tips": label_band_tips(
+            (state.get("doc") or {}).get("labels") or [],
+            start=state.get("zoom_start"),
+            end=state.get("zoom_end"),
+            highlight_id=state.get("highlight_id"),
+        ),
+        "pred_tips": pred_band_tips(
+            state.get("predictions")
+            if state.get("show_model_preds", True)
+            else None,
+            start=state.get("zoom_start"),
+            end=state.get("zoom_end"),
+            highlight_id=state.get("selected_pred_id"),
+        ),
     }
     samples = state.get("sample_ms")
     if samples is None and state["df"] is not None and len(state["df"]):
@@ -1570,7 +1626,8 @@ def _build_graph(click_mode: str, *, light: bool = False):
             meta["edit_label_shapes"] = shape_idxs
     fig.update_layout(meta=meta)
 
-    if state.get("value_cursor_pos") is not None:
+    # 값 탐색 점선 cursor는 inspect 모드에서만 그린다. 다른 모드 figure에 남기지 않는다.
+    if click_mode == "inspect" and state.get("value_cursor_pos") is not None:
         row = state["df"].iloc[state["value_cursor_pos"]]
         fig.add_shape(**value_cursor_overlays(row["time"]))
         meta["value_cursor_pos"] = int(state["value_cursor_pos"])
@@ -1833,11 +1890,45 @@ def _visible_score_y_bounds() -> tuple[float, float] | None:
     return ymin - pad, ymax + pad
 
 
+def _effective_score_y_bounds() -> tuple[float, float] | None:
+    """score Y 자동이면 화면 맞춤, 수동이면 0~지정 상한을 반환한다."""
+    if (
+        not state.get("score_y_auto", True)
+        and state.get("score_y_max") is not None
+    ):
+        lo = float(state["score_y_min"]) if state.get("score_y_min") is not None else 0.0
+        hi = float(state["score_y_max"])
+        if hi <= lo:
+            hi = lo + 1.0
+        return lo, hi
+    return _visible_score_y_bounds()
+
+
 def _effective_y_bounds() -> tuple[float, float] | None:
     """Y 자동이면 현재 화면에 맞춘 범위를, 수동 고정이면 사용자가 고정한 y축 범위를 반환한다."""
     if state.get("y_auto") or state.get("y_min") is None or state.get("y_max") is None:
         return _visible_y_bounds()
     return float(state["y_min"]), float(state["y_max"])
+
+
+def _set_y_range_from_zero(kind: str, raw) -> bool:
+    """value/score y축을 0 ~ max로 고정한다."""
+    try:
+        hi = float(raw)
+    except (TypeError, ValueError):
+        return False
+    if not np.isfinite(hi) or hi <= 0:
+        return False
+    if kind == "score":
+        state["score_y_min"] = 0.0
+        state["score_y_max"] = float(hi)
+        state["score_y_auto"] = False
+    else:
+        state["y_min"] = 0.0
+        state["y_max"] = float(hi)
+        state["y_auto"] = False
+    state["y_gen"] = int(state.get("y_gen") or 0) + 1
+    return True
 
 
 def _scale_y(factor: float) -> bool:
@@ -1866,10 +1957,32 @@ def _scale_y(factor: float) -> bool:
 
 
 def _reset_y() -> None:
+    """value/score y축을 모두 자동 모드로 되돌린다. (Y 자동 버튼·전체 보기용)"""
     state["y_min"] = None
     state["y_max"] = None
     state["y_auto"] = True
+    state["score_y_min"] = None
+    state["score_y_max"] = None
+    state["score_y_auto"] = True
     state["y_gen"] = int(state.get("y_gen") or 0) + 1
+
+
+def _refit_auto_y_axes() -> None:
+    """줌/이동 등으로 x가 바뀔 때, 자동 모드인 축만 다시 맞춘다.
+
+    사용자가 0~max로 고정한 value/score 축은 유지한다.
+    """
+    bumped = False
+    if state.get("y_auto", True):
+        state["y_min"] = None
+        state["y_max"] = None
+        bumped = True
+    if state.get("score_y_auto", True):
+        state["score_y_min"] = None
+        state["score_y_max"] = None
+        bumped = True
+    if bumped:
+        state["y_gen"] = int(state.get("y_gen") or 0) + 1
 
 
 def _select_value_pos(pos: int):
@@ -1986,7 +2099,7 @@ def _shift_zoom(
         _pin_y_before_x_change()
     state["zoom_start"], state["zoom_end"] = new_start, new_end
     if y_auto:
-        _reset_y()
+        _refit_auto_y_axes()
     _note_x_window_changed()
     _arm_zoom_guard()
     return True
@@ -2034,7 +2147,7 @@ def _scale_x(factor: float, *, y_auto: bool = True) -> bool:
         _pin_y_before_x_change()
     state["zoom_start"], state["zoom_end"] = new_start, new_end
     if y_auto:
-        _reset_y()
+        _refit_auto_y_axes()
     _note_x_window_changed()
     if factor < 1:
         _clear_highlight_if_offscreen()
@@ -2070,7 +2183,7 @@ def _scale_x_from_left(factor: float, *, y_auto: bool = True) -> bool:
     state["zoom_start"] = start_ts
     state["zoom_end"] = new_end
     if y_auto:
-        _reset_y()
+        _refit_auto_y_axes()
     _note_x_window_changed()
     _clear_highlight_if_offscreen()
     _arm_zoom_guard()
@@ -2209,7 +2322,7 @@ def _make_axis_cmd(
         state["y_rendered"] = yb
         y_payload = [float(yb[0]), float(yb[1])] if yb else None
         if _score_subplot_active():
-            sb = _visible_score_y_bounds()
+            sb = _effective_score_y_bounds()
             state["score_y_rendered"] = sb
             score_payload = [float(sb[0]), float(sb[1])] if sb else None
     else:
@@ -2221,6 +2334,21 @@ def _make_axis_cmd(
             yb = state["y_rendered"]
         state["y_rendered"] = yb
         y_payload = None
+        if _score_subplot_active():
+            if (
+                not state.get("score_y_auto", True)
+                and state.get("score_y_max") is not None
+            ):
+                lo = (
+                    float(state["score_y_min"])
+                    if state.get("score_y_min") is not None
+                    else 0.0
+                )
+                state["score_y_rendered"] = (lo, float(state["score_y_max"]))
+            elif state.get("score_y_rendered") is not None:
+                pass
+            else:
+                state["score_y_rendered"] = _effective_score_y_bounds()
     state["axis_cmd_seq"] = int(state.get("axis_cmd_seq") or 0) + 1
     return {
         "seq": state["axis_cmd_seq"],
@@ -2274,7 +2402,7 @@ def _apply_axes_from_relayout(
             state["zoom_start"], state["zoom_end"] = data_time_bounds(state["df"])
             state["x_full_view"] = True
             if y_auto:
-                _reset_y()
+                _refit_auto_y_axes()
             return True
         if isinstance(xwin, tuple):
             start_ts = parse_time(xwin[0])
@@ -2288,17 +2416,8 @@ def _apply_axes_from_relayout(
         # 이전 범위가 늦게 재생되는 경우 zoom_guard 동안만 무시하고, guard가 끝난 뒤에는
         # 사용자가 실제로 이전 구간으로 drag한 것으로 보고 Y 자동도 다시 계산한다.
         if _same_time_window(incoming, state.get("zoom_rendered")):
-            if y_auto:
-                old_y = state.get("y_rendered")
-                _reset_y()
-                new_y = _effective_y_bounds()
-                if (
-                    old_y is not None
-                    and new_y is not None
-                    and _same_range(old_y, new_y)
-                ):
-                    return False
-                return True
+            # 서버가 방금 그린 x 범위의 echo다. Y를 다시 맞추거나 figure를
+            # 한 번 더 만들면 metric 필터/적용 직후 응답이 두 배로 느려진다.
             return False
         if _same_time_window(incoming, state.get("zoom_rendered_prev")):
             # 버튼 zoom 직후 자주 들어오는 이전 x 범위의 지연 echo다.
@@ -2313,7 +2432,7 @@ def _apply_axes_from_relayout(
             prev_w = (prev1 - prev0).total_seconds()
         if y_auto:
             state["zoom_start"], state["zoom_end"] = incoming
-            _reset_y()
+            _refit_auto_y_axes()
         else:
             pinned = state.get("y_rendered")
             if pinned is None:
@@ -2460,10 +2579,16 @@ def _do_load(plmn: str, click_mode: str):
         selected_pred_id=None,
     )
     _apply_pred_metric_visibility(preds)
+    # pred-source sync callback이 같은 source로 figure를 한 번 더 그리지 않게 한다.
+    state["_skip_pred_source_rebuild"] = True
     opts = _label_options()
-    m_opts, m_vals = _metric_filter_ui()
+    # 사업자 전환 때는 metric 합계 정렬을 생략해 로드를 빠르게 한다.
+    m_opts, m_vals = _metric_filter_ui(rank=False)
+    # light=True는 fig_gen을 안 올리므로 새 사업자 데이터 무효화를 위해 직접 올린다.
+    state["fig_gen"] = int(state.get("fig_gen") or 0) + 1
+    # 전체 구간도 metric tip(이름·%)은 유지한 채 light로 그린다.
     return (
-        _build_graph(click_mode),
+        _build_graph(click_mode, light=True, hover_values=True),
         opts,
         None,
         "",
@@ -2491,11 +2616,12 @@ _START_THR_OPTS: list = [
     {"label": "best-F1 PA (oracle)", "value": "best_f1"},
 ]
 if _START_PLMN:
-    _do_load(_START_PLMN, "zoom")
-    _START_FIGURE = _build_graph("zoom")
+    # _do_load가 이미 figure를 만들므로 한 번 더 build_graph 하지 않는다.
+    _START_LOAD = _do_load(_START_PLMN, "zoom")
+    _START_FIGURE = _START_LOAD[0]
     _START_LABEL_OPTS = _label_options()
     _START_LABEL_VALUE = None
-    _START_METRIC_OPTS, _START_METRIC_VALS = _metric_filter_ui()
+    _START_METRIC_OPTS, _START_METRIC_VALS = _metric_filter_ui(rank=False)
     _START_MODEL_PRED_OPTS = _model_pred_options()
     _START_MODEL_SRC_OPTS = _model_pred_source_options()
     _START_MODEL_SRC_VALUE = _default_pred_source(_START_MODEL_SRC_OPTS)
@@ -2879,7 +3005,39 @@ app.layout = html.Div(
                 html.Button("▶", id="btn-pan-right", n_clicks=0, title="오른쪽(미래)으로 이동"),
                 html.Button("Y+", id="btn-y-in", n_clicks=0, title="세로축 확대"),
                 html.Button("Y-", id="btn-y-out", n_clicks=0, title="세로축 축소"),
-                html.Button("Y 자동", id="btn-y-auto", n_clicks=0, title="세로축 자동 맞춤"),
+                html.Button("Y 자동", id="btn-y-auto", n_clicks=0, title="value/score 세로축 자동 맞춤"),
+                html.Span("value 0~", style={"fontSize": "12px", "marginLeft": "4px"}),
+                dcc.Input(
+                    id="input-y-value-max",
+                    type="number",
+                    min=0,
+                    step="any",
+                    placeholder="max · Enter",
+                    debounce=True,
+                    style={"width": "88px", "height": "28px"},
+                ),
+                html.Button(
+                    "value 적용",
+                    id="btn-y-value-apply",
+                    n_clicks=0,
+                    title="value y축을 0 ~ 입력값으로 고정",
+                ),
+                html.Span("score 0~", style={"fontSize": "12px", "marginLeft": "4px"}),
+                dcc.Input(
+                    id="input-y-score-max",
+                    type="number",
+                    min=0,
+                    step="any",
+                    placeholder="max · Enter",
+                    debounce=True,
+                    style={"width": "88px", "height": "28px"},
+                ),
+                html.Button(
+                    "score 적용",
+                    id="btn-y-score-apply",
+                    n_clicks=0,
+                    title="score y축을 0 ~ 입력값으로 고정",
+                ),
                 html.Button("줌인", id="btn-zoom-in", n_clicks=0, title="시간축 한 단계 확대 (중앙 기준)"),
                 html.Button(
                     "줌인(왼쪽)",
@@ -3018,6 +3176,8 @@ app.layout = html.Div(
         # pan 중에는 graph.figure 자체를 교체하지 않고 데이터만 갱신해 카메라가 튀는 현상을 막는다.
         dcc.Store(id="pan-plot-apply"),
         dcc.Store(id="range-label-done"),
+        dcc.Store(id="metric-vis-ack"),
+        dcc.Store(id="label-hi-ack"),
     ],
     style={"fontFamily": "sans-serif", "padding": "12px", "maxWidth": "100%"},
 )
@@ -3063,6 +3223,14 @@ def _switch_model_pred_source(source, click_mode):
     if not plmn:
         return (no_update,) * 13
     source = source or None
+    # 사업자 로드 직후 sync echo는 figure를 다시 그리지 않는다.
+    if state.pop("_skip_pred_source_rebuild", False):
+        if (
+            source == state.get("pred_source")
+            and state.get("predictions") is not None
+            and state.get("df") is not None
+        ):
+            return (no_update,) * 13
     # startup sync처럼 같은 dropdown 값을 다시 쓰는 무의미한 reload는 건너뛴다.
     if (
         source == state.get("pred_source")
@@ -3125,8 +3293,9 @@ def _switch_model_pred_source(source, click_mode):
         if len(split_opts) < 2
         else {"fontSize": "13px"}
     )
+    state["fig_gen"] = int(state.get("fig_gen") or 0) + 1
     return (
-        _build_graph(click_mode or "zoom"),
+        _build_graph(click_mode or "zoom", light=True),
         opts,
         None,
         _model_attr_children(None),
@@ -4130,14 +4299,14 @@ def _main_body(
                 no_update,
             )
         if not selected_label:
-            # highlight만 지우고 zoom은 그대로 유지한다.
+            # highlight만 지우고 zoom은 그대로 유지한다. figure는 clientside가 즉시 맞춘다.
             state["highlight_id"] = None
             state["label_range_anchor"] = None
             state.pop("_offscreen_cleared", None)
             _bump_hi_rev()
             _store_draft_reasons([], [], "")
             return (
-                _build_graph(click_mode, light=True),
+                no_update,
                 no_update,
                 None,
                 "라벨 선택이 해제되었습니다.",
@@ -4152,7 +4321,7 @@ def _main_body(
             _bump_hi_rev()
             _arm_select_guard()
             return (
-                _build_graph(click_mode, light=True),
+                no_update if click_mode != "edit_range" else _build_graph(click_mode, light=True),
                 no_update,
                 selected_label,
                 "",
@@ -4191,10 +4360,13 @@ def _main_body(
         panel = no_update
         if click_mode == "edit_range":
             status = "빨간 좌·우 경계선만 좌우로 드래그하세요. 화면 이동은 ◀ ▶ 버튼을 사용하세요."
+            fig_out = _build_graph(mode, light=True)
         else:
             status = f"선택: {label_line(item)}"
+            # 목록 선택도 figure 재생성 없이 clientside highlight만 적용한다.
+            fig_out = no_update
         return (
-            _build_graph(mode, light=True),
+            fig_out,
             no_update,
             selected_label,
             status,
@@ -4385,7 +4557,7 @@ def _main_body(
     Output("metric-filter", "options", allow_duplicate=True),
     Output("metric-filter", "value", allow_duplicate=True),
     Output("status", "children", allow_duplicate=True),
-    Output("hover-panel", "children", allow_duplicate=True),
+    Output("axis-cmd", "data", allow_duplicate=True),
     Input("metric-filter", "value"),
     Input("btn-metrics-all", "n_clicks"),
     Input("btn-metrics-none", "n_clicks"),
@@ -4393,7 +4565,11 @@ def _main_body(
     prevent_initial_call=True,
 )
 def _metric_filter_changed(selected, _n_all, _n_none, click_mode):
-    """현재 metric universe 안에서 실제로 그릴 metric을 변경한다. 전체 선택은 Y 자동, 전체 해제는 기존 Y를 유지한다."""
+    """metric 표시 여부를 바꾼다.
+
+    이미 그려진 series를 끄는 것은 clientside restyle만으로 처리하고,
+    figure에 없는 series를 새로 켤 때만 light rebuild한다.
+    """
     if state.get("df") is None:
         return no_update, no_update, no_update, no_update, no_update
     universe = _metric_universe()
@@ -4402,41 +4578,31 @@ def _metric_filter_changed(selected, _n_all, _n_none, click_mode):
     tid = getattr(callback_context, "triggered_id", None)
     click_mode = click_mode or "zoom"
 
-    def _bump_metric_rev() -> None:
-        state["metric_rev"] = int(state.get("metric_rev") or 0) + 1
+    def _y_cmd(status: str) -> dict:
+        return _make_axis_cmd(status, apply_x=False, rebuild_ms=-1)
 
-    def _filter_options(ordered: list[str]) -> list[dict]:
-        return [{"label": display_metric(m), "value": m} for m in ordered]
+    def _rebuild(status: str, value_out):
+        """visible metric tip(이름·%)이 맞도록 light rebuild한다."""
+        state["fig_gen"] = int(state.get("fig_gen") or 0) + 1
+        return (
+            _build_graph(click_mode, light=True, hover_values=True),
+            no_update,
+            value_out,
+            status,
+            _y_cmd(status),
+        )
 
     if tid == "btn-metrics-all":
-        # 현재 화면에서 값이 0이 아닌 항목만이 아니라 전체 metric universe를 기준으로 checklist를 구성한다.
-        ordered = _metrics_by_view_sum()
-        # ranking 계산에서 빠진 항목이 있어도 universe의 모든 metric을 options에 반드시 포함한다.
-        missing = [m for m in universe if m not in ordered]
-        ordered = ordered + missing
         state["visible_metrics"] = list(universe)
-        _bump_metric_rev()
-        _reset_y()
-        return (
-            _build_graph(click_mode),
-            _filter_options(ordered),
-            list(universe),
-            f"metric 전체 선택 ({len(universe)})",
-            _refresh_hover_panel(),
-        )
+        _refit_auto_y_axes()
+        status = f"metric 전체 선택 ({len(universe)})"
+        return _rebuild(status, list(universe))
     if tid == "btn-metrics-none":
-        # 전체 metric을 해제해 빈 그래프가 되어도 기존 Y scale을 유지해 화면이 튀지 않게 한다.
+        # 전체 해제는 restyle로 먼저 숨기고, tip도 비우기 위해 light rebuild한다.
         _pin_y_before_x_change()
         state["y_gen"] = int(state.get("y_gen") or 0) + 1
         state["visible_metrics"] = []
-        _bump_metric_rev()
-        return (
-            _build_graph(click_mode),
-            no_update,
-            [],
-            "metric 전체 해제 (Y축 유지)",
-            _refresh_hover_panel(),
-        )
+        return _rebuild("metric 전체 해제 (Y축 유지)", [])
     # 다른 callback이 checklist options/value를 다시 쓰는 순간 Dash가 중간 상태로
     # 빈 value를 잠깐 보낼 수 있으므로 무시한다. 실제 전체 해제는 전용 버튼으로만 처리한다.
     if tid == "metric-filter" and not selected:
@@ -4446,15 +4612,104 @@ def _metric_filter_changed(selected, _n_all, _n_none, click_mode):
     if new_vis == list(state.get("visible_metrics") or []):
         return no_update, no_update, no_update, no_update, no_update
     state["visible_metrics"] = new_vis
-    _bump_metric_rev()
-    _reset_y()
-    return (
-        _build_graph(click_mode),
-        no_update,
-        no_update,
-        f"표시 metric {len(new_vis)}/{len(universe)}",
-        _refresh_hover_panel(),
-    )
+    _refit_auto_y_axes()
+    status = f"표시 metric {len(new_vis)}/{len(universe)}"
+    return _rebuild(status, no_update)
+
+
+app.clientside_callback(
+    """
+    function(labelId) {
+        // 목록 선택도 같은 helper로 shape 색만 바꾼다(클릭 경로와 공유).
+        if (typeof window.__applyLabelHighlight === 'function') {
+            return window.__applyLabelHighlight(labelId)
+                ? Date.now()
+                : window.dash_clientside.no_update;
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("label-hi-ack", "data"),
+    Input("label-list", "value"),
+)
+
+
+app.clientside_callback(
+    """
+    function(selected) {
+        // 이미 figure에 있는 metric trace만 즉시 show/hide한다.
+        // figure에 없는 metric을 켜는 경우는 서버 light rebuild가 담당한다.
+        var host = document.getElementById('graph');
+        var gd = host && host.querySelector('.js-plotly-plot');
+        if (!gd || !gd.data || !window.Plotly) {
+            return window.dash_clientside.no_update;
+        }
+        var sel = Object.create(null);
+        var selectedList = selected || [];
+        selectedList.forEach(function(v) { sel[String(v)] = true; });
+        var meta = (gd.layout && gd.layout.meta) || {};
+        var plotted = meta.plotted_metrics || meta.metric_universe || null;
+        var plotSet = null;
+        if (plotted && plotted.length) {
+            plotSet = Object.create(null);
+            for (var p = 0; p < plotted.length; p++) {
+                plotSet[String(plotted[p])] = true;
+            }
+        }
+        var metricIdx = [];
+        var visibles = [];
+        var tipIdx = [];
+        var visibleCount = 0;
+        for (var i = 0; i < gd.data.length; i++) {
+            var uid = gd.data[i] && gd.data[i].uid;
+            if (uid == null || uid === '') continue;
+            uid = String(uid);
+            if (uid === 'metric-values' || uid === 'values') {
+                tipIdx.push(i);
+                continue;
+            }
+            if (plotSet) {
+                if (!plotSet[uid]) continue;
+            } else if (
+                uid === '__anomaly_score__'
+                || uid.indexOf('label') === 0
+                || uid.indexOf('__') === 0
+            ) {
+                continue;
+            }
+            var on = !!sel[uid];
+            metricIdx.push(i);
+            visibles.push(on);
+            if (on) visibleCount += 1;
+        }
+        if (metricIdx.length) {
+            // 개별 series tip은 끄고(template도 비움), 선 visible만 맞춘다.
+            var skips = metricIdx.map(function() { return 'skip'; });
+            var emptyTpl = metricIdx.map(function() { return null; });
+            window.Plotly.restyle(gd, {
+                visible: visibles,
+                hoverinfo: skips,
+                hovertemplate: emptyTpl
+            }, metricIdx);
+        }
+        if (tipIdx.length) {
+            // 서버 rebuild 전까지 임시로 순위 tip show/hide.
+            var tipVis = tipIdx.map(function() { return visibleCount > 0; });
+            window.Plotly.restyle(gd, {visible: tipVis}, tipIdx);
+        }
+        // closest면 박스 mid 분리될 수 있어 x로 고정한다.
+        window.Plotly.relayout(gd, {hovermode: 'x'});
+        if (gd.layout) {
+            gd.layout.meta = Object.assign({}, meta, {
+                visible_metrics: selectedList.slice()
+            });
+        }
+        return Date.now();
+    }
+    """,
+    Output("metric-vis-ack", "data"),
+    Input("metric-filter", "value"),
+)
 
 
 @app.callback(
@@ -4464,6 +4719,11 @@ def _metric_filter_changed(selected, _n_all, _n_none, click_mode):
     Input("btn-y-in", "n_clicks"),
     Input("btn-y-out", "n_clicks"),
     Input("btn-y-auto", "n_clicks"),
+    Input("btn-y-value-apply", "n_clicks"),
+    Input("btn-y-score-apply", "n_clicks"),
+    # debounce=True 입력이라 Enter/blur 때 value가 올라오면 바로 적용한다.
+    Input("input-y-value-max", "value"),
+    Input("input-y-score-max", "value"),
     State("click-mode", "value"),
     State("view-range", "data"),
     prevent_initial_call=True,
@@ -4474,6 +4734,10 @@ def _axis_nav(
     n_y_in,
     n_y_out,
     n_y_auto,
+    n_y_value_apply,
+    n_y_score_apply,
+    value_y_max,
+    score_y_max,
     click_mode,
     view_range,
 ):
@@ -4509,6 +4773,22 @@ def _axis_nav(
     if prop == "btn-y-auto.n_clicks":
         _reset_y()
         return _make_axis_cmd("세로축 자동 맞춤", apply_x=False, rebuild_ms=-1)
+    if prop in ("btn-y-value-apply.n_clicks", "input-y-value-max.value"):
+        if not _set_y_range_from_zero("value", value_y_max):
+            return no_update
+        return _make_axis_cmd(
+            f"value Y = 0 ~ {float(value_y_max):g}",
+            apply_x=False,
+            rebuild_ms=-1,
+        )
+    if prop in ("btn-y-score-apply.n_clicks", "input-y-score-max.value"):
+        if not _set_y_range_from_zero("score", score_y_max):
+            return no_update
+        return _make_axis_cmd(
+            f"score Y = 0 ~ {float(score_y_max):g}",
+            apply_x=False,
+            rebuild_ms=-1,
+        )
     return no_update
 
 
@@ -4985,13 +5265,29 @@ app.clientside_callback(
             || mode === 'pan' || mode === 'pan_keep_y'
             || mode === 'zoom'
         );
-        // 값 탐색 모드를 벗어나면 파란 점선 cursor를 즉시 지운다.
-        // 실선 value_cursor shape는 다음 서버 figure 재생성에서 함께 정리된다.
+        // 값 탐색 모드를 벗어나면 DOM spike와 Plotly value_cursor 점선을 즉시 지운다.
+        // 서버 figure 재생성을 기다리면 줌 모드에서도 점선이 잠깐/계속 남을 수 있다.
         if (mode !== 'inspect') {
             var leaveSpike = document.getElementById('place-time-spike');
             if (leaveSpike) leaveSpike.style.display = 'none';
             var leaveTip = document.getElementById('place-time-tip');
             if (leaveTip) leaveTip.style.display = 'none';
+            try {
+                var hostLeave = document.getElementById('graph');
+                var gdLeave = hostLeave && hostLeave.querySelector('.js-plotly-plot');
+                if (gdLeave && gdLeave.layout && gdLeave.layout.shapes && window.Plotly) {
+                    var kept = [];
+                    var shapesLeave = gdLeave.layout.shapes;
+                    for (var si = 0; si < shapesLeave.length; si++) {
+                        var sh = shapesLeave[si];
+                        if (sh && sh.name === 'value_cursor') continue;
+                        kept.push(sh);
+                    }
+                    if (kept.length !== shapesLeave.length) {
+                        window.Plotly.relayout(gdLeave, {shapes: kept});
+                    }
+                }
+            } catch (errLeaveCursor) {}
         }
         if (!window.__showPlaceTimeTip) {
             var placeTip = document.getElementById('place-time-tip');
@@ -6140,12 +6436,128 @@ app.clientside_callback(
             };
         }
 
+        // 라벨 highlight: figure 재생성 없이 human 트랙 shape 색만 바꾼다(목록·클릭 공통).
+        if (!window.__labelHiHelpersBoundV10) {
+            window.__labelHiHelpersBoundV10 = true;
+            window.__labelXToMs = function(xVal) {
+                if (xVal == null) return NaN;
+                if (typeof xVal === 'number' && isFinite(xVal)) return xVal;
+                if (xVal instanceof Date) {
+                    return Date.UTC(
+                        xVal.getUTCFullYear(), xVal.getUTCMonth(), xVal.getUTCDate(),
+                        xVal.getUTCHours(), xVal.getUTCMinutes(), xVal.getUTCSeconds()
+                    );
+                }
+                var s = String(xVal).replace('T', ' ');
+                var y = +s.slice(0, 4);
+                var mo = +s.slice(5, 7);
+                var d = +s.slice(8, 10);
+                var h = +s.slice(11, 13);
+                var mi = +s.slice(14, 16);
+                var sec = +s.slice(17, 19) || 0;
+                if (!(y > 0) || !(mo > 0)) {
+                    var t = Date.parse(s);
+                    return isNaN(t) ? NaN : t;
+                }
+                return Date.UTC(y, mo - 1, d, h || 0, mi || 0, sec);
+            };
+            window.__findLabelIdAtX = function(gd, xVal) {
+                if (!gd || !gd.layout) return null;
+                var ms = window.__labelXToMs(xVal);
+                if (!isFinite(ms)) return null;
+                var shapes = gd.layout.shapes || [];
+                var xa = gd._fullLayout && gd._fullLayout.xaxis;
+                var r0 = xa && xa.range ? window.__labelXToMs(xa.range[0]) : NaN;
+                var r1 = xa && xa.range ? window.__labelXToMs(xa.range[1]) : NaN;
+                var winMs = (isFinite(r0) && isFinite(r1)) ? Math.abs(r1 - r0) : 86400000;
+                var edgeTol = Math.max(15 * 60 * 1000, winMs * 0.012);
+                var edgeBest = null;
+                var edgeDist = Infinity;
+                var rangeBest = null;
+                var rangeW = Infinity;
+                for (var i = 0; i < shapes.length; i++) {
+                    var sh = shapes[i] || {};
+                    var nm = String(sh.name || '');
+                    if (nm.indexOf('label_fill:') === 0) {
+                        var fid = nm.slice('label_fill:'.length);
+                        var a = window.__labelXToMs(sh.x0);
+                        var b = window.__labelXToMs(sh.x1);
+                        if (!isFinite(a) || !isFinite(b)) continue;
+                        var lo = Math.min(a, b);
+                        var hi = Math.max(a, b);
+                        if (ms < lo || ms > hi) continue;
+                        var w = hi - lo;
+                        if (w < rangeW) {
+                            rangeW = w;
+                            rangeBest = fid;
+                        }
+                    } else if (nm.indexOf('label_edge_') === 0) {
+                        var parts = nm.split(':');
+                        var eid = parts.length > 1 ? parts.slice(1).join(':') : '';
+                        if (!eid) continue;
+                        var ex = window.__labelXToMs(sh.x0);
+                        if (!isFinite(ex)) continue;
+                        var dist = Math.abs(ms - ex);
+                        if (dist <= edgeTol && dist < edgeDist) {
+                            edgeDist = dist;
+                            edgeBest = eid;
+                        }
+                    }
+                }
+                return edgeBest || rangeBest;
+            };
+            window.__applyLabelHighlight = function(labelId) {
+                var hostEl = document.getElementById('graph');
+                var gd = hostEl && hostEl.querySelector('.js-plotly-plot');
+                if (!gd || !gd.layout || !window.Plotly) return false;
+                var shapes = (gd.layout.shapes || []).slice();
+                var hi = labelId ? String(labelId) : '';
+                var fillHi = 'rgba(220, 20, 60, 0.42)';
+                var fillLo = 'rgba(201, 162, 39, 0.28)';
+                var lineHi = 'crimson';
+                var lineLo = '#c9a227';
+                var next = [];
+                // 전체 figure 높이(paper) 빨간선은 그리지 않는다.
+                // human 트랙의 fill/edge만 붉게 바꿔 해당 라벨만 강조한다.
+                for (var i = 0; i < shapes.length; i++) {
+                    var s = shapes[i] || {};
+                    var n = String(s.name || '');
+                    if (n === 'label_highlight_start' || n === 'label_highlight_end') {
+                        continue;
+                    }
+                    if (n.indexOf('label_fill:') === 0) {
+                        var id = n.slice('label_fill:'.length);
+                        var fHi = !!(hi && id === hi);
+                        next.push(Object.assign({}, s, {
+                            fillcolor: fHi ? fillHi : fillLo
+                        }));
+                        continue;
+                    }
+                    if (n.indexOf('label_edge_') === 0) {
+                        var ep = n.split(':');
+                        var eid2 = ep.length > 1 ? ep.slice(1).join(':') : '';
+                        var eHi = !!(hi && eid2 === hi);
+                        var line = Object.assign({}, s.line || {}, {
+                            color: eHi ? lineHi : lineLo,
+                            width: eHi ? 3 : 2
+                        });
+                        next.push(Object.assign({}, s, {line: line}));
+                        continue;
+                    }
+                    next.push(s);
+                }
+                window.__hiLabelId = hi;
+                window.Plotly.relayout(gd, {shapes: next});
+                return true;
+            };
+        }
+
         // 빈 영역이나 label band click은 가장 가까운 sample 시간으로 변환한다. helper는 매번 다시 bind한다.
         window.__installPlotClickHost = function() {
                 var host = document.getElementById('graph');
                 if (!host) return;
-                // V8: 이미 설치됐으면 유지. 재설치 시에는 이전 handler를 먼저 제거한다.
-                if (host.__plotClickHostBoundV8 && host.__plotClickHandlers) return;
+                // V10: subplot domain 기반 label track hit-test.
+                if (host.__plotClickHostBoundV10 && host.__plotClickHandlers) return;
                 if (host.__plotClickHandlers) {
                     var oldH = host.__plotClickHandlers;
                     host.removeEventListener('pointerdown', oldH.down, true);
@@ -6153,8 +6565,8 @@ app.clientside_callback(
                     host.removeEventListener('pointerup', oldH.up, true);
                     host.__plotClickHandlers = null;
                 }
-                host.__plotClickHostBoundV7 = true;
-                host.__plotClickHostBoundV8 = true;
+                host.__plotClickHostBoundV9 = true;
+                host.__plotClickHostBoundV10 = true;
                 var lastEmit = {x: null, t: 0};
                 var ptrDown = null;
 
@@ -6179,6 +6591,28 @@ app.clientside_callback(
                     return null;
                 }
 
+                function subplotBandRect(gd, ya) {
+                    // Plotly subplot plot node는 getBoundingClientRect가 없거나 높이가 0이다.
+                    // yaxis.domain + layout._size로 human/model 트랙 픽셀 영역을 계산한다.
+                    var fl = gd && gd._fullLayout;
+                    if (!fl || !ya || !ya.domain) return null;
+                    var size = fl._size;
+                    if (!size) return null;
+                    var gdRect = gd.getBoundingClientRect();
+                    var top = gdRect.top + size.t + (1 - ya.domain[1]) * size.h;
+                    var bottom = gdRect.top + size.t + (1 - ya.domain[0]) * size.h;
+                    var left = gdRect.left + size.l;
+                    var right = left + size.w;
+                    return {
+                        left: left,
+                        right: right,
+                        top: top,
+                        bottom: bottom,
+                        width: size.w,
+                        height: Math.max(0, bottom - top)
+                    };
+                }
+
                 function labelTrackInfo(gd, clientX, clientY) {
                     // label strip 위에 있으면 어떤 track인지와 해당 rect를 반환한다.
                     // 트랙이 얇아 클릭이 빗나가기 쉬우므로 세로로 약간 패딩을 둔다.
@@ -6190,11 +6624,11 @@ app.clientside_callback(
                         var keys = Object.keys(plots);
                         for (var i = 0; i < keys.length; i++) {
                             var p = plots[keys[i]];
-                            if (!p || !p.plot || !p.plot.getBoundingClientRect) continue;
+                            if (!p || !p.yaxis) continue;
                             var kind = axisTrackKind(p.yaxis);
                             if (!kind) continue;
-                            var r = p.plot.getBoundingClientRect();
-                            if (!(r.width > 2 && r.height > 1)) continue;
+                            var r = subplotBandRect(gd, p.yaxis);
+                            if (!r || !(r.width > 2 && r.height > 1)) continue;
                             if (clientX < r.left || clientX > r.right
                                 || clientY < (r.top - padY) || clientY > (r.bottom + padY)) {
                                 continue;
@@ -6204,6 +6638,8 @@ app.clientside_callback(
                     } catch (err3) {}
                     return null;
                 }
+                window.__subplotBandRect = subplotBandRect;
+                window.__labelTrackInfo = labelTrackInfo;
 
                 function emitSnap(clientX, clientY, opts) {
                     opts = opts || {};
@@ -6218,6 +6654,22 @@ app.clientside_callback(
                     var now = Date.now();
                     if (lastEmit.x === xVal && now - lastEmit.t < 120) return false;
                     lastEmit = {x: xVal, t: now};
+                    // 서버 왕복 전에 전문가 트랙 클릭 highlight를 즉시 반영한다.
+                    var mode = window.__currentClickMode;
+                    if (
+                        track === 'human'
+                        && mode !== 'label_range'
+                        && mode !== 'label_point'
+                        && typeof window.__findLabelIdAtX === 'function'
+                        && typeof window.__applyLabelHighlight === 'function'
+                    ) {
+                        var hitId = window.__findLabelIdAtX(gd, xVal);
+                        if (hitId) {
+                            var cur = window.__hiLabelId || '';
+                            var nextHi = (cur === String(hitId)) ? null : hitId;
+                            window.__applyLabelHighlight(nextHi);
+                        }
+                    }
                     if (!window.dash_clientside || !window.dash_clientside.set_props) return false;
                     window.dash_clientside.set_props('shape-click-event', {
                         data: {
@@ -6442,6 +6894,533 @@ app.clientside_callback(
                 };
             }
         }
+
+        // 하단 human/model 라벨 트랙 hover tip(날짜·시간·사유).
+        // host에 bind해 plot 재생성과 click-host 재설치와 독립적으로 동작한다.
+        window.__cacheLabelBandTips = function(gd) {
+                if (!gd) return;
+                var meta = (gd.layout && gd.layout.meta)
+                    || (gd._fullLayout && gd._fullLayout.meta)
+                    || {};
+                if (meta.label_tips && meta.label_tips.length) {
+                    window.__labelTipsCache = meta.label_tips;
+                }
+                if (meta.pred_tips && meta.pred_tips.length) {
+                    window.__predTipsCache = meta.pred_tips;
+                }
+                // model tip의 Anomaly score 조회용 cache를 같이 갱신한다.
+                if (window.__ingestHoverMeta) {
+                    window.__ingestHoverMeta(meta);
+                } else {
+                    var cache = window.__plotHoverCache || {};
+                    if (meta.score_ms && meta.score_ms.length) {
+                        cache.score_ms = meta.score_ms;
+                        cache.score_vals = meta.score_vals;
+                    }
+                    if (meta.score_threshold != null) {
+                        cache.score_threshold = meta.score_threshold;
+                    }
+                    if (meta.score_polarity) cache.score_polarity = meta.score_polarity;
+                    window.__plotHoverCache = cache;
+                }
+            };
+        window.__installLabelBandTip = function(gd) {
+                var host = document.getElementById('graph');
+                if (!host) return;
+                window.__cacheLabelBandTips(gd);
+                // V5: tip sticky(넓은 hit + 지연 hide)로 미세 움직임에도 유지.
+                if (host.__labelBandTipBoundV5) return;
+                if (host.__labelBandTipMove) {
+                    host.removeEventListener('pointermove', host.__labelBandTipMove, true);
+                    host.removeEventListener('pointerleave', host.__labelBandTipLeave, true);
+                }
+                host.__labelBandTipBoundV5 = true;
+                var raf = null;
+                var lastText = '';
+                var hideTimer = null;
+                var sticky = null; // {track, tip, text, id, until}
+
+                function ensureTip() {
+                    var tip = document.getElementById('label-band-tip');
+                    if (!tip) {
+                        tip = document.createElement('div');
+                        tip.id = 'label-band-tip';
+                        tip.style.cssText = [
+                            'position:fixed',
+                            'z-index:99999',
+                            'pointer-events:none',
+                            'display:none',
+                            'background:#fff',
+                            'color:#444',
+                            'padding:6px 8px',
+                            'border:1px solid #bbb',
+                            'border-radius:2px',
+                            'font:11px/1.4 monospace',
+                            'white-space:pre-line',
+                            'max-width:360px',
+                            'box-shadow:0 1px 3px rgba(0,0,0,.18)'
+                        ].join(';');
+                        document.body.appendChild(tip);
+                    }
+                    return tip;
+                }
+
+                function hideTipNow() {
+                    if (hideTimer) {
+                        clearTimeout(hideTimer);
+                        hideTimer = null;
+                    }
+                    var tip = document.getElementById('label-band-tip');
+                    if (tip) tip.style.display = 'none';
+                    lastText = '';
+                    sticky = null;
+                }
+
+                function hideTip() {
+                    // 트랙/라벨을 잠깐 벗어나도 바로 끄지 않는다.
+                    if (hideTimer) return;
+                    hideTimer = setTimeout(function() {
+                        hideTimer = null;
+                        hideTipNow();
+                    }, 280);
+                }
+
+                function cancelHide() {
+                    if (hideTimer) {
+                        clearTimeout(hideTimer);
+                        hideTimer = null;
+                    }
+                }
+
+                function axisTrackKind(ya) {
+                    var title = '';
+                    var id = '';
+                    try { title = (ya && ya.title && ya.title.text) || ''; } catch (e1) {}
+                    try { id = String((ya && (ya._id || ya._name || '')) || ''); } catch (e2) {}
+                    var t = String(title);
+                    if (/human|사람/i.test(t) || (/label/i.test(t) && !/model/i.test(t))) {
+                        return 'human';
+                    }
+                    if (/model|모델/i.test(t)) return 'model';
+                    if (/(^|[^0-9])y3([^0-9]|$)/i.test(id) || id === 'y3') return 'human';
+                    if (/(^|[^0-9])y4([^0-9]|$)/i.test(id) || id === 'y4') return 'model';
+                    return null;
+                }
+
+                function trackInfo(gd0, clientX, clientY) {
+                    try {
+                        var fl = gd0._fullLayout;
+                        var plots = fl && fl._plots;
+                        if (!plots) return null;
+                        // human/model 트랙이 얇아서 세로 여유를 넉넉히 둔다.
+                        var padY = 36;
+                        var keys = Object.keys(plots);
+                        var bands = [];
+                        for (var i = 0; i < keys.length; i++) {
+                            var p = plots[keys[i]];
+                            if (!p || !p.yaxis) continue;
+                            var r = (window.__subplotBandRect
+                                ? window.__subplotBandRect(gd0, p.yaxis)
+                                : null);
+                            if (!r) {
+                                // click-host 설치 전 fallback: domain으로 직접 계산.
+                                var size = fl._size;
+                                var ya = p.yaxis;
+                                if (!size || !ya.domain) continue;
+                                var gdRect = gd0.getBoundingClientRect();
+                                var top = gdRect.top + size.t + (1 - ya.domain[1]) * size.h;
+                                var bottom = gdRect.top + size.t + (1 - ya.domain[0]) * size.h;
+                                var left = gdRect.left + size.l;
+                                r = {
+                                    left: left,
+                                    right: left + size.w,
+                                    top: top,
+                                    bottom: bottom,
+                                    width: size.w,
+                                    height: Math.max(0, bottom - top)
+                                };
+                            }
+                            if (!(r.width > 2 && r.height > 1)) continue;
+                            var dom0 = (p.yaxis.domain && p.yaxis.domain[0]) || 0;
+                            bands.push({
+                                kind: axisTrackKind(p.yaxis),
+                                rect: r,
+                                dom0: dom0
+                            });
+                        }
+                        bands.sort(function(a, b) { return a.dom0 - b.dom0; });
+                        var hit = null;
+                        for (var j = 0; j < bands.length; j++) {
+                            var b = bands[j];
+                            var rr = b.rect;
+                            if (clientX < rr.left || clientX > rr.right
+                                || clientY < (rr.top - padY) || clientY > (rr.bottom + padY)) {
+                                continue;
+                            }
+                            hit = b;
+                            break;
+                        }
+                        // human↔model 사이 틈에 있어도 가장 가까운 라벨 트랙으로 유지한다.
+                        if (!hit) {
+                            var bestBand = null;
+                            var bestDy = Infinity;
+                            for (var k = 0; k < bands.length; k++) {
+                                var bb2 = bands[k];
+                                var kind2 = bb2.kind;
+                                if (!(kind2 === 'human' || kind2 === 'model')) {
+                                    if (!(bands.length >= 2 && (bb2 === bands[0] || bb2 === bands[1]))) {
+                                        continue;
+                                    }
+                                }
+                                var rr2 = bb2.rect;
+                                if (clientX < rr2.left || clientX > rr2.right) continue;
+                                var midY = (rr2.top + rr2.bottom) / 2;
+                                var dy = Math.abs(clientY - midY);
+                                if (dy < bestDy && dy <= 56) {
+                                    bestDy = dy;
+                                    bestBand = bb2;
+                                }
+                            }
+                            if (bestBand) hit = bestBand;
+                        }
+                        if (!hit) return null;
+                        if (hit.kind === 'human' || hit.kind === 'model') {
+                            return {track: hit.kind, rect: hit.rect};
+                        }
+                        if (bands.length >= 2) {
+                            if (hit === bands[0]) return {track: 'model', rect: hit.rect};
+                            if (hit === bands[1]) return {track: 'human', rect: hit.rect};
+                        }
+                    } catch (err) {}
+                    return null;
+                }
+
+                function plotXToMs(xVal) {
+                    if (xVal == null) return NaN;
+                    if (typeof xVal === 'number' && isFinite(xVal)) return xVal;
+                    if (xVal instanceof Date) {
+                        return Date.UTC(
+                            xVal.getUTCFullYear(), xVal.getUTCMonth(), xVal.getUTCDate(),
+                            xVal.getUTCHours(), xVal.getUTCMinutes(), xVal.getUTCSeconds()
+                        );
+                    }
+                    var s = String(xVal).replace('T', ' ');
+                    var y = +s.slice(0, 4), mo = +s.slice(5, 7), d = +s.slice(8, 10);
+                    var h = +s.slice(11, 13), mi = +s.slice(14, 16), sec = +s.slice(17, 19) || 0;
+                    if (!(y > 0) || !(mo > 0)) return NaN;
+                    return Date.UTC(y, mo - 1, d, h || 0, mi || 0, sec);
+                }
+
+                function clientXToMs(gd0, clientX) {
+                    var fl = gd0._fullLayout;
+                    var xa = fl && fl.xaxis;
+                    if (!xa) return NaN;
+                    var bb = (window.__combinedPlotRect && window.__combinedPlotRect(gd0));
+                    if (!bb) {
+                        var layer = gd0.querySelector('.nsewdrag') || gd0;
+                        bb = layer.getBoundingClientRect();
+                    }
+                    var px = clientX - bb.left;
+                    if (px < 0 || px > bb.width) return NaN;
+                    var xVal = null;
+                    try {
+                        if (typeof xa.p2d === 'function') xVal = xa.p2d(px);
+                        else if (typeof xa.p2c === 'function' && typeof xa.c2d === 'function') {
+                            xVal = xa.c2d(xa.p2c(px));
+                        }
+                    } catch (err) {}
+                    return plotXToMs(xVal);
+                }
+
+                function stickyTolMs(gd0) {
+                    // 화면에서 약 28px 정도를 시간 여유로 환산해 살짝 벗어나도 유지한다.
+                    var fl = gd0._fullLayout;
+                    var xa = fl && fl.xaxis;
+                    var size = fl && fl._size;
+                    var r0 = xa && xa.range ? plotXToMs(xa.range[0]) : NaN;
+                    var r1 = xa && xa.range ? plotXToMs(xa.range[1]) : NaN;
+                    var winMs = (isFinite(r0) && isFinite(r1)) ? Math.abs(r1 - r0) : 86400000;
+                    var width = (size && size.w) ? size.w : 800;
+                    var pxTol = 28;
+                    return Math.max(
+                        30 * 60 * 1000,
+                        winMs * 0.02,
+                        (winMs / Math.max(width, 1)) * pxTol
+                    );
+                }
+
+                function pickTip(tips, ms, gd0) {
+                    if (!tips || !tips.length || !isFinite(ms)) return null;
+                    var edgeTol = stickyTolMs(gd0);
+                    var edgeBest = null, edgeDist = Infinity;
+                    var rangeBest = null, rangeW = Infinity;
+                    for (var i = 0; i < tips.length; i++) {
+                        var t = tips[i] || {};
+                        var s = +t.s_ms, e = +t.e_ms;
+                        if (!isFinite(s)) continue;
+                        if (!isFinite(e)) e = s;
+                        if (t.kind === 'point' || s === e) {
+                            var dist = Math.abs(ms - s);
+                            if (dist <= edgeTol && dist < edgeDist) {
+                                edgeDist = dist;
+                                edgeBest = t;
+                            }
+                            continue;
+                        }
+                        var lo = Math.min(s, e) - edgeTol;
+                        var hi = Math.max(s, e) + edgeTol;
+                        if (ms < lo || ms > hi) continue;
+                        var w = Math.max(s, e) - Math.min(s, e);
+                        if (w < rangeW) {
+                            rangeW = w;
+                            rangeBest = t;
+                        }
+                    }
+                    return edgeBest || rangeBest;
+                }
+
+                function formatHoverTime(ms) {
+                    var d = new Date(ms);
+                    function pad(n) { return (n < 10 ? '0' : '') + n; }
+                    return d.getUTCFullYear() + '년 ' + pad(d.getUTCMonth() + 1) + '월 '
+                        + pad(d.getUTCDate()) + '일 ' + pad(d.getUTCHours()) + ':'
+                        + pad(d.getUTCMinutes());
+                }
+
+                function nearestScore(ms, scoreMs, scoreVals) {
+                    if (!scoreMs || !scoreVals || !scoreMs.length || !isFinite(ms)) {
+                        return null;
+                    }
+                    var lo = 0, hi = scoreMs.length - 1;
+                    if (ms <= scoreMs[0]) {
+                        return (Math.abs(ms - scoreMs[0]) <= 5 * 60 * 1000)
+                            ? scoreVals[0] : null;
+                    }
+                    if (ms >= scoreMs[hi]) {
+                        return (Math.abs(ms - scoreMs[hi]) <= 5 * 60 * 1000)
+                            ? scoreVals[hi] : null;
+                    }
+                    while (lo <= hi) {
+                        var mid = (lo + hi) >> 1;
+                        if (scoreMs[mid] < ms) lo = mid + 1;
+                        else hi = mid - 1;
+                    }
+                    var ia = Math.max(0, lo - 1);
+                    var ib = Math.min(scoreMs.length - 1, lo);
+                    var pick = (Math.abs(ms - scoreMs[ia]) <= Math.abs(ms - scoreMs[ib]))
+                        ? ia : ib;
+                    if (Math.abs(ms - scoreMs[pick]) > 5 * 60 * 1000) return null;
+                    var v = scoreVals[pick];
+                    return (typeof v === 'number' && isFinite(v)) ? v : null;
+                }
+
+                function formatScoreNumber(v) {
+                    if (v == null || !isFinite(v)) return String(v);
+                    var a = Math.abs(v);
+                    if (a !== 0 && a < 0.01) return v.toPrecision(3);
+                    if (a >= 1000) return v.toFixed(1);
+                    return v.toFixed(4);
+                }
+
+                function formatTip(tip, track, hoverMs) {
+                    if (!tip) return '';
+                    var lines = [];
+                    if (tip.kind === 'point' || tip.start === tip.end) {
+                        lines.push(String(tip.start || formatHoverTime(tip.s_ms) || ''));
+                    } else {
+                        lines.push(
+                            String(tip.start || formatHoverTime(tip.s_ms) || '')
+                            + ' → '
+                            + String(tip.end || formatHoverTime(tip.e_ms) || '')
+                        );
+                    }
+                    if (track === 'human' && tip.reason) {
+                        lines.push(String(tip.reason));
+                    }
+                    if (track === 'model') {
+                        var cache = window.__plotHoverCache || {};
+                        var scoreMs = cache.score_ms;
+                        var scoreVals = cache.score_vals;
+                        // 구간 중점 score로 고정해 커서를 미세하게 움직여도 tip이 깜빡이지 않게 한다.
+                        var at = isFinite(tip.s_ms) && isFinite(tip.e_ms)
+                            ? (Number(tip.s_ms) + Number(tip.e_ms)) / 2
+                            : hoverMs;
+                        var score = nearestScore(at, scoreMs, scoreVals);
+                        if (score == null) {
+                            lines.push('Anomaly score = (없음)');
+                        } else {
+                            var scoreLine = 'Anomaly score = ' + formatScoreNumber(score);
+                            var thr = cache.score_threshold;
+                            if (typeof thr === 'number' && isFinite(thr)) {
+                                scoreLine += ' · thr ' + formatScoreNumber(thr);
+                                var higher = !(
+                                    cache.score_polarity === 'lower_is_anomaly'
+                                    || cache.score_polarity === 'low'
+                                    || cache.score_polarity === 'lt'
+                                );
+                                var hitThr = higher ? (score > thr) : (score < thr);
+                                if (hitThr) scoreLine += ' · anomaly';
+                            }
+                            lines.push(scoreLine);
+                        }
+                    }
+                    return lines.filter(Boolean).join('\\n');
+                }
+
+                function tipsFromShapes(gd0, track) {
+                    // meta tip이 비었을 때 shape 이름에서 구간만이라도 복원한다.
+                    var shapes = (gd0.layout && gd0.layout.shapes) || [];
+                    var prefix = track === 'human' ? 'label_fill:' : 'model_fill:';
+                    var edgePrefix = track === 'human' ? 'label_edge_' : 'model_edge_';
+                    var byId = Object.create(null);
+                    for (var i = 0; i < shapes.length; i++) {
+                        var sh = shapes[i] || {};
+                        var n = String(sh.name || '');
+                        if (n.indexOf(prefix) === 0) {
+                            var id = n.slice(prefix.length);
+                            var a = plotXToMs(sh.x0);
+                            var b = plotXToMs(sh.x1);
+                            if (!isFinite(a)) continue;
+                            if (!isFinite(b)) b = a;
+                            byId[id] = {
+                                id: id,
+                                kind: (a === b) ? 'point' : 'range',
+                                s_ms: Math.min(a, b),
+                                e_ms: Math.max(a, b),
+                                start: formatHoverTime(Math.min(a, b)),
+                                end: formatHoverTime(Math.max(a, b))
+                            };
+                        } else if (n.indexOf(edgePrefix) === 0) {
+                            var parts = n.split(':');
+                            var eid = parts.length > 1 ? parts.slice(1).join(':') : '';
+                            if (!eid || byId[eid]) continue;
+                            var ex = plotXToMs(sh.x0);
+                            if (!isFinite(ex)) continue;
+                            byId[eid] = {
+                                id: eid,
+                                kind: 'point',
+                                s_ms: ex,
+                                e_ms: ex,
+                                start: formatHoverTime(ex),
+                                end: formatHoverTime(ex)
+                            };
+                        }
+                    }
+                    // meta reason을 id로 합친다.
+                    var cached = track === 'human'
+                        ? (window.__labelTipsCache || [])
+                        : (window.__predTipsCache || []);
+                    for (var c = 0; c < cached.length; c++) {
+                        var ct = cached[c];
+                        if (!ct || !ct.id || !byId[ct.id]) continue;
+                        if (ct.reason) byId[ct.id].reason = ct.reason;
+                        if (ct.start) byId[ct.id].start = ct.start;
+                        if (ct.end) byId[ct.id].end = ct.end;
+                    }
+                    return Object.keys(byId).map(function(k) { return byId[k]; });
+                }
+
+                function placeTip(ev, text) {
+                    var tip = ensureTip();
+                    tip.textContent = text;
+                    tip.style.display = 'block';
+                    var left = ev.clientX + 14;
+                    var top = ev.clientY - 32;
+                    var w = tip.offsetWidth || 180;
+                    if (left + w > window.innerWidth - 8) left = ev.clientX - w - 14;
+                    if (top < 8) top = ev.clientY + 18;
+                    tip.style.left = left + 'px';
+                    tip.style.top = top + 'px';
+                }
+
+                function onMove(ev) {
+                    if (ev.buttons || window.__edgeDragging) {
+                        hideTipNow();
+                        return;
+                    }
+                    var gd0 = host.querySelector('.js-plotly-plot');
+                    if (!gd0 || !gd0._fullLayout) {
+                        hideTip();
+                        return;
+                    }
+                    window.__cacheLabelBandTips(gd0);
+                    var info = trackInfo(gd0, ev.clientX, ev.clientY);
+                    if (!info || (info.track !== 'human' && info.track !== 'model')) {
+                        hideTip();
+                        return;
+                    }
+                    var ms = clientXToMs(gd0, ev.clientX);
+                    if (!isFinite(ms)) {
+                        hideTip();
+                        return;
+                    }
+                    var tips = info.track === 'human'
+                        ? (window.__labelTipsCache || [])
+                        : (window.__predTipsCache || []);
+                    if (!tips.length) {
+                        tips = tipsFromShapes(gd0, info.track);
+                    }
+                    var hit = pickTip(tips, ms, gd0);
+                    // 잠깐 빗나가도 같은 트랙이면 직전 tip을 유지한다.
+                    if (!hit && sticky
+                        && sticky.track === info.track
+                        && sticky.until > Date.now()) {
+                        hit = sticky.tip;
+                    }
+                    if (!hit) {
+                        hideTip();
+                        return;
+                    }
+                    if (info.track === 'human' && !hit.reason && window.__labelTipsCache) {
+                        for (var ri = 0; ri < window.__labelTipsCache.length; ri++) {
+                            var rt = window.__labelTipsCache[ri];
+                            if (rt && String(rt.id) === String(hit.id) && rt.reason) {
+                                hit = Object.assign({}, hit, {
+                                    reason: rt.reason,
+                                    start: rt.start || hit.start,
+                                    end: rt.end || hit.end
+                                });
+                                break;
+                            }
+                        }
+                    }
+                    var text = formatTip(hit, info.track, ms);
+                    if (!text) {
+                        hideTip();
+                        return;
+                    }
+                    cancelHide();
+                    sticky = {
+                        track: info.track,
+                        tip: hit,
+                        text: text,
+                        id: String(hit.id || ''),
+                        until: Date.now() + 700
+                    };
+                    if (text === lastText) {
+                        var tip0 = ensureTip();
+                        if (tip0.style.display === 'block') {
+                            tip0.style.left = (ev.clientX + 14) + 'px';
+                            tip0.style.top = Math.max(8, ev.clientY - 32) + 'px';
+                            return;
+                        }
+                    }
+                    lastText = text;
+                    if (raf) cancelAnimationFrame(raf);
+                    raf = requestAnimationFrame(function() {
+                        placeTip(ev, text);
+                    });
+                }
+
+                function onLeave() {
+                    hideTip();
+                }
+
+                host.__labelBandTipMove = onMove;
+                host.__labelBandTipLeave = onLeave;
+                host.addEventListener('pointermove', onMove, true);
+                host.addEventListener('pointerleave', onLeave, true);
+            };
 
         // pending preview 설치 여부와 관계없이 helper를 항상 다시 정의한다.
         window.__installPlaceTimeTip = function(gd) {
@@ -6831,20 +7810,15 @@ app.clientside_callback(
                     }
                     // Plotly 기본 spike 대신 snap된 시간에 custom 세로선 하나만 그린다.
                     showSpikeAtMs(snapped, rect);
-                    // anomaly-score 패널에서는 시간과 score를 tip으로 보여준다.
-                    // 다른 패널의 빈 영역에서는 시간만 보여주고 series hover는 Plotly 기본 기능에 맡긴다.
-                    var wantScore = overScore;
+                    // custom floating tip은 score 패널 전용.
+                    // value/metric 패널은 Plotly hover만 써서 tip이 두 종류로 겹치지 않게 한다.
                     if (!overScore) {
-                        var hoverdata = gd._hoverdata;
-                        var hoveringOther = !!(hoverdata && hoverdata.length);
-                        if (hoveringOther && !window.__editRangeMode) {
-                            var tipHide = document.getElementById('place-time-tip');
-                            if (tipHide) tipHide.style.display = 'none';
-                            lastText = '';
-                            return;
-                        }
+                        var tipHide = document.getElementById('place-time-tip');
+                        if (tipHide) tipHide.style.display = 'none';
+                        lastText = '';
+                        return;
                     }
-                    var text = formatScoreTip(snapped, cache, wantScore);
+                    var text = formatScoreTip(snapped, cache, true);
                     if (text === lastText && document.getElementById('place-time-tip')
                         && document.getElementById('place-time-tip').style.display === 'block') {
                         var tip0 = document.getElementById('place-time-tip');
@@ -6855,15 +7829,6 @@ app.clientside_callback(
                     lastText = text;
                     if (raf) cancelAnimationFrame(raf);
                     raf = requestAnimationFrame(function() {
-                        if (!overScore) {
-                            var hd = gd._hoverdata;
-                            if (hd && hd.length && !window.__editRangeMode) {
-                                var tipHide2 = document.getElementById('place-time-tip');
-                                if (tipHide2) tipHide2.style.display = 'none';
-                                lastText = '';
-                                return;
-                            }
-                        }
                         placeTipAt(ev, text);
                     });
                 }, true);
@@ -6972,6 +7937,12 @@ app.clientside_callback(
                 window.__installCustomEdgeEdit();
                 if (window.__installPendingRangePreview) {
                     window.__installPendingRangePreview();
+                }
+                if (window.__cacheLabelBandTips) {
+                    window.__cacheLabelBandTips(gd);
+                }
+                if (window.__installLabelBandTip) {
+                    window.__installLabelBandTip(gd);
                 }
                 if (window.__installPlaceTimeTip) {
                     window.__installPlaceTimeTip(gd);

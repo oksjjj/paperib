@@ -2136,6 +2136,96 @@ def label_reason_summary(item: dict[str, Any]) -> str:
     return text
 
 
+def _band_tip_ms(item: dict[str, Any]) -> tuple[int, int, str]:
+    """label/prediction 하나의 표시용(KST wall-clock) start/end millisecond와 kind를 만든다."""
+    s_utc = pd.to_datetime(item["start"], utc=True)
+    e_utc = pd.to_datetime(item["end"], utc=True)
+    s_ms = int(to_plot_time(s_utc).value // 10**6)
+    e_ms = int(to_plot_time(e_utc).value // 10**6)
+    kind = (item.get("kind") or "point").lower()
+    if kind == "point" or s_utc == e_utc:
+        return s_ms, e_ms, "point"
+    return s_ms, e_ms, "range"
+
+
+def label_band_tips(
+    labels: list[dict[str, Any]] | None,
+    *,
+    start: pd.Timestamp | None = None,
+    end: pd.Timestamp | None = None,
+    highlight_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """하단 human label 트랙 hover tip용 메타를 만든다."""
+    if not labels:
+        return []
+    t0 = pd.to_datetime(start, utc=True) if start is not None else None
+    t1 = pd.to_datetime(end, utc=True) if end is not None else None
+    hi = str(highlight_id) if highlight_id is not None else None
+    out: list[dict[str, Any]] = []
+    for item in labels:
+        lid = str(item.get("id") or "")
+        selected = hi is not None and lid == hi
+        if not selected and t0 is not None and t1 is not None:
+            try:
+                s = pd.to_datetime(item["start"], utc=True)
+                e = pd.to_datetime(item["end"], utc=True)
+            except (ValueError, TypeError, KeyError):
+                continue
+            if e < t0 or s > t1:
+                continue
+        try:
+            s_ms, e_ms, kind = _band_tip_ms(item)
+        except (ValueError, TypeError, KeyError):
+            continue
+        out.append(
+            {
+                "id": lid,
+                "kind": kind,
+                "s_ms": s_ms,
+                "e_ms": e_ms,
+                "start": format_kst(item.get("start")),
+                "end": format_kst(item.get("end")),
+                "reason": label_reason_summary(item),
+            }
+        )
+    return out
+
+
+def pred_band_tips(
+    predictions: dict[str, Any] | None,
+    *,
+    start: pd.Timestamp | None = None,
+    end: pd.Timestamp | None = None,
+    highlight_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """하단 model prediction 트랙 hover tip용 메타를 만든다."""
+    if not predictions:
+        return []
+    items = model_overlays_for_plot(
+        predictions.get("labels") or [],
+        start=start,
+        end=end,
+        highlight_id=highlight_id,
+    )
+    out: list[dict[str, Any]] = []
+    for item in items:
+        try:
+            s_ms, e_ms, kind = _band_tip_ms(item)
+        except (ValueError, TypeError, KeyError):
+            continue
+        out.append(
+            {
+                "id": str(item.get("id") or ""),
+                "kind": kind,
+                "s_ms": s_ms,
+                "e_ms": e_ms,
+                "start": format_kst(item.get("start")),
+                "end": format_kst(item.get("end")),
+            }
+        )
+    return out
+
+
 def labels_missing_reasons(doc: dict[str, Any] | None) -> list[str]:
     """원인 코드가 비어 있는 전문가 label ID 목록을 반환한다."""
     missing = []
@@ -2468,7 +2558,9 @@ def _add_ranked_hover_anchor(
             showlegend=False,
             uid=uid,
             text=texts,
+            # 하나의 tip 박스에 여러 줄(text)만 보이게 한다.
             hovertemplate="%{x|%Y년 %m월 %d일 %H:%M}<br>%{text}<extra></extra>",
+            hoverinfo="text",
         ),
         row=row,
         col=1,
@@ -2971,6 +3063,7 @@ def build_figure(
     doc: dict[str, Any],
     *,
     metrics: list[str] | None = None,
+    hover_metrics: list[str] | None = None,
     start: pd.Timestamp | None = None,
     end: pd.Timestamp | None = None,
     title: str | None = None,
@@ -2986,7 +3079,11 @@ def build_figure(
     predictions: dict[str, Any] | None = None,
     show_predictions: bool = False,
 ) -> go.Figure:
-    """현재 데이터, label, prediction, zoom 상태를 이용해 전체 시계열 Plotly figure를 구성한다."""
+    """현재 데이터, label, prediction, zoom 상태를 이용해 전체 시계열 Plotly figure를 구성한다.
+
+    metrics: figure에 넣을 series (filter용으로 숨긴 trace도 포함 가능).
+    hover_metrics: 순위 hover/툴팁에 쓸 series. None이면 metrics와 같다.
+    """
     view = _filter_df(df, start, end) if filter_data else df
     # metrics=[]는 '아무 것도 표시하지 않음'이라는 의미이므로 falsy라고 해서 전체 feature로 대체하면 안 된다.
     cols = metric_columns(df) if metrics is None else list(metrics)
@@ -2994,6 +3091,11 @@ def build_figure(
         cols = cols[:max_metrics]
     primary_cols = [c for c in cols if c in metric_columns(df)]
     color_source = list(color_metrics) if color_metrics else list(cols)
+    if hover_metrics is None:
+        hover_cols = list(primary_cols)
+    else:
+        hover_set = set(hover_metrics)
+        hover_cols = [c for c in primary_cols if c in hover_set]
 
     series_cols = list(dict.fromkeys(primary_cols))
     has_score_col = bool(
@@ -3053,9 +3155,9 @@ def build_figure(
             score_x, score_y = times_plot[idx], score_vals_all[idx]
 
     count_hover = "값=%{y:,.0f}<extra></extra>"
-    # 무거운 feature 순위 tooltip은 확대 상태에서만 생성한다.
-    # 전체/거의 전체 구간에서는 일반 hover만 유지해 그래프 재생성을 가볍게 한다.
-    embed_ranked = bool(hover_values) and _should_embed_ranked_hover(df, start, end)
+    # 표시 중인 metric은 순위 tip 하나에 이름·값·%를 넣고, 개별 series tip은 끈다.
+    # light 경로(hover_values=False)에서는 tip 재생성을 건너뛴다.
+    embed_ranked = bool(hover_values) and bool(hover_cols)
     series_hoverinfo = "skip" if embed_ranked else None
 
     # score 영역과 사람/모델 label track은 데이터가 없어도 항상 자리를 확보한다.
@@ -3130,6 +3232,7 @@ def build_figure(
                 col=1,
             )
 
+    hover_col_set = set(hover_cols)
     for i, col in enumerate(primary_cols):
         x, y = series.get(col, ([], []))
         metric_name = display_metric(col)
@@ -3147,8 +3250,10 @@ def build_figure(
             line=dict(width=1, color=color),
             uid=col,
         )
-        if series_hoverinfo:
-            metric_kw["hoverinfo"] = series_hoverinfo
+        if series_hoverinfo or col not in hover_col_set:
+            # hovertemplate가 있으면 Plotly가 hoverinfo=skip을 무시해
+            # metric마다 박스가 따로 뜬다. 순위 tip만 쓸 때는 template을 두지 않는다.
+            metric_kw["hoverinfo"] = "skip"
         else:
             metric_kw["hovertemplate"] = (
                 f"<b>{metric_name}</b><br>"
@@ -3166,24 +3271,22 @@ def build_figure(
     if reserve_score:
         data_rev = f"{data_rev}:score"
 
-    if embed_ranked and len(view):
-        # count metric 패널도 값이 큰 series부터 그린다.
-        metric_hover_cols = list(primary_cols)
-        if metric_hover_cols:
-            _add_ranked_hover_anchor(
-                fig,
-                view,
-                cols=metric_hover_cols,
-                row=metric_row,
-                uid="metric-values",
-                start=start,
-                end=end,
-                max_points=max_points,
-                filter_data=filter_data,
-            )
-    elif len(view) and primary_cols and not hover_values:
-        # 순위 tooltip을 끈 경우에도 click/inspect가 가능하도록 보이지 않는 hit target을 남긴다.
-        hover_y_cols = primary_cols
+    if embed_ranked and len(view) and hover_cols:
+        # 이름 + 값 + M971 대비 % 를 한 tip에 모은다.
+        _add_ranked_hover_anchor(
+            fig,
+            view,
+            cols=list(hover_cols),
+            row=metric_row,
+            uid="metric-values",
+            start=start,
+            end=end,
+            max_points=max_points,
+            filter_data=filter_data,
+        )
+    elif len(view) and hover_cols:
+        # tip 없이도 click/inspect가 되도록 hit target만 둔다.
+        hover_y_cols = list(hover_cols)
         hover_row = metric_row
         idx = _hover_sample_indices(
             view,
@@ -3276,7 +3379,7 @@ def build_figure(
         # metric 패널 높이는 고정하고 score/label 영역은 별도 높이로 추가한다.
         height=FIGURE_HEIGHT if reserve_score else FIGURE_METRICS_HEIGHT,
         autosize=True,
-        # feature 순위 hover를 쓸 때는 같은 x의 여러 series를 함께 보여주고, 아니면 가장 가까운 한 series만 보여준다.
+        # 순위 tip(metric-values) 하나만 쓰도록 x 모드로 맞춘다.
         hovermode="x" if embed_ranked else "closest",
         dragmode="zoom",
         showlegend=False,
