@@ -145,6 +145,7 @@ def write_roca_prediction(
             "score_polarity": "higher_is_anomaly",
             "score_distribution": eval_bundle.get("score_distribution"),
             "event_score_diagnostics": eval_bundle.get("event_score_diagnostics"),
+            "pr_auc": eval_bundle.get("pr_auc"),
             "event_f1": event.get("f1"),
             "event_precision": event.get("precision"),
             "event_recall": event.get("recall"),
