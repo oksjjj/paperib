@@ -45,6 +45,9 @@ MODEL_FILES = {
     "time_ae": "{plmn}_time_ae_valid.json",
     "hour_ae": "{plmn}_hour_ae_valid.json",
     "roca": "{plmn}_roca.json",
+    "dual_temporal_ae": "{plmn}_dual_temporal_ae_valid.json",
+    "dual_point_ae": "{plmn}_dual_point_ae_valid.json",
+    "dual_ae": "{plmn}_dual_ae_valid.json",
 }
 
 
@@ -139,7 +142,7 @@ def main() -> None:
         "--models",
         nargs="+",
         choices=sorted(MODEL_FILES),
-        default=["cluster_ae", "hour_ae", "time_ae", "roca"],
+        default=list(MODEL_FILES),
         help="prediction models to evaluate",
     )
     p.add_argument(
