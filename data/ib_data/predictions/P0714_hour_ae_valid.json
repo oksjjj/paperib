@@ -4,7 +4,7 @@
   "model": "hour_ae",
   "run_name": "24h_iterative",
   "eval_split": "valid",
-  "updated_at": "2026-11-24T02:36:53.483164+00:00",
+  "updated_at": "2026-11-29T13:11:22.672353+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
   "threshold_method": "per_hour_clean_train_mse_mean_plus_sigma",
@@ -44043,5 +44043,5 @@
     "vus_window": 1,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-11-24T04:17:48.429066+00:00"
+  "vus_evaluated_at": "2026-11-29T13:29:18.523359+00:00"
 }

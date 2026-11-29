@@ -1,10 +1,10 @@
 {
   "plmn": "P1921",
-  "source": "context_ae_valid",
-  "model": "context_ae",
+  "source": "cluster_ae_valid",
+  "model": "cluster_ae",
   "run_name": "k_context_iterative",
   "eval_split": "valid",
-  "updated_at": "2026-11-24T02:41:30.246366+00:00",
+  "updated_at": "2026-11-29T13:20:28.684807+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
   "threshold_method": "per_context_clean_train_mse_mean_plus_sigma",
@@ -36,12 +36,12 @@
   },
   "labels": [
     {
-      "id": "context_ae_valid_000001",
+      "id": "cluster_ae_valid_000001",
       "kind": "range",
       "start": "2026-08-11T11:30:00+00:00",
       "end": "2026-08-11T12:00:00+00:00",
       "score": 1336.9121005657832,
-      "source": "context_ae_valid"
+      "source": "cluster_ae_valid"
     }
   ],
   "metrics": {
@@ -46627,11 +46627,11 @@
     "vus_window": 7,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-11-24T04:17:49.354228+00:00",
+  "vus_evaluated_at": "2026-11-29T13:29:20.384272+00:00",
   "threshold_evaluation": {
-    "evaluated_at": "2026-11-24T04:17:52.340809+00:00",
+    "evaluated_at": "2026-11-29T13:29:24.025767+00:00",
     "eval_split": "valid",
-    "model": "context_ae",
+    "model": "cluster_ae",
     "threshold_source": "context-wise final clean TRAIN reconstruction error",
     "validation_labels_used_for_threshold_selection": false,
     "validation_labels_used_for_evaluation_only": true,

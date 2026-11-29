@@ -4,7 +4,7 @@
   "model": "roca",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-11-24T04:17:22.996758+00:00",
+  "updated_at": "2026-11-29T13:21:11.190210+00:00",
   "threshold": 0.1909177303314209,
   "threshold_method": "percentile",
   "window_length": 32,
@@ -15173,6 +15173,7 @@
         "mean_score_percentile": 0.0029282576866764276
       }
     ],
+    "pr_auc": 0.041092648389708004,
     "event_f1": 0.0,
     "event_precision": 0.0,
     "event_recall": 0.0,
@@ -15271,5 +15272,5 @@
     "auc_pr": 0.041090686498242386,
     "vus_window": 7
   },
-  "vus_evaluated_at": "2026-11-24T04:17:49.463089+00:00"
+  "vus_evaluated_at": "2026-11-29T13:29:20.499888+00:00"
 }
