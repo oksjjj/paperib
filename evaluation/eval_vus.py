@@ -9,7 +9,7 @@ core.metrics.vus_pr()로 VUS를 계산하고, prediction JSON에 다시 기록�
 사용 예:
   .venv/bin/python scripts/eval_vus.py --all
   .venv/bin/python scripts/eval_vus.py --plmn P0480
-  .venv/bin/python scripts/eval_vus.py --all --models context_ae hour_ae roca
+  .venv/bin/python scripts/eval_vus.py --all --models cluster_ae hour_ae roca
 """
 
 from __future__ import annotations
@@ -41,7 +41,8 @@ from core.features import PAPER_PLMNS
 
 
 MODEL_FILES = {
-    "context_ae": "{plmn}_context_ae_valid.json",
+    "cluster_ae": "{plmn}_cluster_ae_valid.json",
+    "time_ae": "{plmn}_time_ae_valid.json",
     "hour_ae": "{plmn}_hour_ae_valid.json",
     "roca": "{plmn}_roca.json",
 }
@@ -138,7 +139,7 @@ def main() -> None:
         "--models",
         nargs="+",
         choices=sorted(MODEL_FILES),
-        default=["context_ae", "hour_ae", "roca"],
+        default=["cluster_ae", "hour_ae", "time_ae", "roca"],
         help="prediction models to evaluate",
     )
     p.add_argument(
