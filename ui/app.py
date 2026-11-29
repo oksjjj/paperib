@@ -427,6 +427,9 @@ def _model_metrics_tag(pred: dict) -> tuple[str, str]:
     model = str(pred.get("model") or pred.get("source") or "model").lower()
     src = str(pred.get("source") or "").lower()
     key = model if model not in ("", "none") else src
+    if key in ("dual_temporal_ae", "dual_point_ae", "dual_ae"):
+        return {"dual_temporal_ae": "DualAE-Temporal", "dual_point_ae": "DualAE-Point",
+                "dual_ae": "DualAE-Combined"}[key], "#334155"
     if key.startswith("cluster"):
         return "ClusterAE", "#334155"
     if key.startswith("time"):
@@ -3204,7 +3207,10 @@ def _model_comparison(plmn):
     rows = []
     for name, source in (("HourAE", "hour_ae_valid"),
                          ("ClusterAE", "cluster_ae_valid"),
-                         ("TimeAE", "time_ae_valid"), ("RoCA", "roca")):
+                         ("TimeAE", "time_ae_valid"), ("RoCA", "roca"),
+                         ("DualAE-Temporal", "dual_temporal_ae_valid"),
+                         ("DualAE-Point", "dual_point_ae_valid"),
+                         ("DualAE-Combined", "dual_ae_valid")):
         doc = load_predictions(plmn, source=source) if plmn else {}
         metrics = {**(doc.get("paper_metrics") or {}), **(doc.get("metrics") or {})}
         if str(doc.get("eval_split") or "valid") != "valid":
@@ -3214,7 +3220,7 @@ def _model_comparison(plmn):
         ]))
     return [
         html.B("모델별 성능 비교 (VALID)"),
-        html.Div("현재 사업자의 저장된 기본 임계치 평가 결과입니다. 미생성 또는 미정의 값은 —로 표시합니다.",
+        html.Div("현재 사업자의 저장된 기본 임계치 평가 결과입니다. 모든 모델은 전체 이상 GT 기준이며, DualAE 개별 branch도 유형별 GT 평가가 아닙니다. 미생성 또는 미정의 값은 —로 표시합니다.",
                  style={"fontSize": "11px", "marginBottom": "6px"}),
         html.Table([html.Thead(html.Tr([html.Th("Model")] + [
             html.Th(label) for _, label in columns
