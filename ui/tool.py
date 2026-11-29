@@ -571,7 +571,7 @@ def list_prediction_sources(plmn: str) -> list[dict[str, str]]:
         run = str(doc.get("run_name") or "paperib")
         n_seg = len(doc.get("labels") or [])
         cols = doc.get("feature_columns") or []
-        display_name = {"cluster_ae": "ClusterAE", "hour_ae": "HourAE", "time_ae": "TimeAE", "roca": "RoCA"}.get(model, model)
+        display_name = {"cluster_ae": "ClusterAE", "hour_ae": "HourAE", "time_ae": "TimeAE", "roca": "RoCA", "dual_temporal_ae": "DualAE-Temporal", "dual_point_ae": "DualAE-Point", "dual_ae": "DualAE-Combined"}.get(model, model)
         label = f"{display_name} · {run} ({len(cols)}d, {n_seg}구간)"
         family = 0 if model.lower().startswith("cluster") else (
             1 if model.lower().startswith("hour") else (
