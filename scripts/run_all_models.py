@@ -1,4 +1,4 @@
-"""논문 대상 사업자의 네 모델을 학습하고 VALID 평가를 실행한다."""
+"""논문 대상 사업자의 전체 모델을 학습하고 VALID 평가를 실행한다."""
 from __future__ import annotations
 
 import argparse
@@ -32,9 +32,10 @@ def main() -> None:
         execute("models.clusterae.run_plmn", "--plmn", plmn, "--skip_hour24_compare")
         execute("models.timeae.run_plmn", "--plmn", plmn)
         execute("models.roca.run_plmn", "--plmn", plmn)
+        execute("models.dualae.run_plmn", "--plmn", plmn)
 
     scope = ("--plmn", args.plmn) if args.plmn else ("--all",)
-    execute("evaluation.eval_vus", *scope, "--models", "hour_ae", "cluster_ae", "time_ae", "roca")
+    execute("evaluation.eval_vus", *scope)
     execute("evaluation.eval_thresholds", *scope)
 
 
