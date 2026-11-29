@@ -99,6 +99,28 @@ def main() -> None:
 
     check("ClusterAE forward/context helper", _context_forward)
 
+    def _time_forward() -> None:
+        from models.timeae.run_plmn import time_features
+        from models.hourae.training import Config
+        from models.pointae import fit_decontaminated_group, score_grouped_models
+        import pandas as pd
+        times = pd.Series(pd.date_range("2026-01-01", periods=32, freq="5min"))
+        context = time_features(times)
+        assert context.shape == (32, 2)
+        assert np.allclose(context[0], [0, 1])
+        x = np.random.default_rng(2).normal(size=(32, len(CORE_FEATURES)))
+        cfg = Config(stage1_epochs=1, final_epochs=1)
+        device = torch.device("cpu")
+        art = fit_decontaminated_group(x, cfg=cfg, device=device, group_seed=0,
+                                      group_name="TimeAE smoke", time_features=context)
+        z, mse = score_grouped_models(x, np.zeros(len(x), dtype=int), {0: art},
+                                      n_features=x.shape[1], cfg=cfg, device=device,
+                                      time_features=context)
+        assert z.shape == mse.shape == (len(x),)
+        assert np.isfinite(z).all()
+
+    check("TimeAE two-stage fit and scoring", _time_forward)
+
     def _roca_forward() -> None:
         cfg = RoCAConfig(input_channels=len(CORE_FEATURES))
         block = np.zeros((64, len(CORE_FEATURES)), dtype=np.float32)
