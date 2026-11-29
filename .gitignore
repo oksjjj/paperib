@@ -71,6 +71,7 @@ events.out.tfevents.*
 /models/hourae/model/
 /models/clusterae/model/
 /models/timeae/model/
+/models/dualae/model/
 
 # --- Local caches / analysis ---
 /data/ib_data/cache/
