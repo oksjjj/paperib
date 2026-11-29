@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ContextAE를 다시 학습하지 않고 operational threshold 규칙들을 비교하는 스크립트.
+"""ClusterAE를 다시 학습하지 않고 operational threshold 규칙들을 비교하는 스크립트.
 
 각 temporal context의 Final clean TRAIN reconstruction-error 분포만 이용해
 threshold를 계산하고, VALID 전문가 label은 결과 평가에만 사용한다.
@@ -10,8 +10,8 @@ threshold를 계산하고, VALID 전문가 label은 결과 평가에만 사용�
 - robust median + k * 1.4826 * MAD
 - POT/EVT의 GPD tail fit
 
-결과는 각 ContextAE validation prediction JSON의 threshold_evaluation에 저장하고,
-results/contextae_threshold_summary.csv/json에도 요약한다.
+결과는 각 ClusterAE validation prediction JSON의 threshold_evaluation에 저장하고,
+results/clusterae_threshold_summary.csv/json에도 요약한다.
 """
 
 from __future__ import annotations
@@ -41,12 +41,12 @@ from models.pointae import build_point_autoencoder_from_state, reconstruction_ms
 
 PRED_DIR = ROOT / "data" / "ib_data" / "predictions"
 LABEL_DIR = ROOT / "data" / "ib_data" / "labels"
-MODEL_DIR = ROOT / "models" / "contextae" / "model"
+MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 RESULT_DIR = ROOT / "results"
 
 from core.features import PAPER_PLMNS
-from models.contextae.context import context_ids_from_slots, local_slot_ids, slot_label
-from models.contextae.training import Config
+from models.clusterae.context import context_ids_from_slots, local_slot_ids, slot_label
+from models.clusterae.training import Config
 
 
 
@@ -345,15 +345,15 @@ def _evaluate_prediction(
 
 
 def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    pred_path = PRED_DIR / f"{plmn}_context_ae_valid.json"
-    ckpt_path = MODEL_DIR / plmn / "paperib" / "context_ae.pt"
+    pred_path = PRED_DIR / f"{plmn}_cluster_ae_valid.json"
+    ckpt_path = MODEL_DIR / plmn / "paperib" / "cluster_ae.pt"
     label_path = LABEL_DIR / f"{plmn}_labels.json"
 
     if not pred_path.exists():
         raise FileNotFoundError(pred_path)
     if not ckpt_path.exists():
         raise FileNotFoundError(
-            f"{ckpt_path} (ContextAE checkpoint is required; rerun ContextAE locally if missing)"
+            f"{ckpt_path} (ClusterAE checkpoint is required; rerun ClusterAE locally if missing)"
         )
     if not label_path.exists():
         raise FileNotFoundError(label_path)
@@ -435,7 +435,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
     block = {
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
         "eval_split": "valid",
-        "model": "context_ae",
+        "model": "cluster_ae",
         "threshold_source": "context-wise final clean TRAIN reconstruction error",
         "validation_labels_used_for_threshold_selection": False,
         "validation_labels_used_for_evaluation_only": True,
@@ -529,8 +529,8 @@ def main() -> None:
             failures.append(msg)
 
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = RESULT_DIR / "contextae_threshold_summary.json"
-    csv_path = RESULT_DIR / "contextae_threshold_summary.csv"
+    json_path = RESULT_DIR / "clusterae_threshold_summary.json"
+    csv_path = RESULT_DIR / "clusterae_threshold_summary.csv"
 
     if rows:
         json_path.write_text(
