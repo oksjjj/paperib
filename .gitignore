@@ -69,7 +69,8 @@ events.out.tfevents.*
 # --- Training checkpoints (metrics live under results/) ---
 /models/roca/model/
 /models/hourae/model/
-/models/contextae/model/
+/models/clusterae/model/
+/models/timeae/model/
 
 # --- Local caches / analysis ---
 /data/ib_data/cache/
