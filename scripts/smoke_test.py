@@ -4,8 +4,8 @@
 전체 모델을 학습하지 않고 다음만 검사한다.
 
 1. core 모듈 import
-2. HourAE / ContextAE point AE forward
-3. ContextAE context discovery 함수 import
+2. HourAE / ClusterAE point AE forward
+3. ClusterAE context discovery 함수 import
 4. RoCA window 변환과 backbone forward
 5. evaluation 모듈 import
 6. 연구 계층(core/models/evaluation)의 UI 의존성 금지
@@ -62,7 +62,7 @@ def main() -> None:
     from core.data import DATA_DIR, load_plmn
     from core.metrics import point_prf
     from models.pointae import PointAutoEncoder
-    from models.contextae.context import slot_label
+    from models.clusterae.context import slot_label
     from models.roca.config import RoCAConfig
     from models.roca.dataset import block_to_nct
     from models.roca.official.network import base_Model
@@ -97,7 +97,7 @@ def main() -> None:
         assert slot_label(0) == "00:00"
         assert slot_label(287) == "23:55"
 
-    check("ContextAE forward/context helper", _context_forward)
+    check("ClusterAE forward/context helper", _context_forward)
 
     def _roca_forward() -> None:
         cfg = RoCAConfig(input_channels=len(CORE_FEATURES))
