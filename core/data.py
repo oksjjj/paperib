@@ -119,6 +119,11 @@ def data_signature_text(data_dir: Path = DATA_DIR) -> str:
     return json.dumps(data_signature(data_dir), ensure_ascii=False, separators=(",", ":"))
 
 
+# plmn: str | None = None
+#   - plmn: 인자 이름
+#   - str | None: 문자열 또는 None (Python 3.10+ 타입 힌트)
+#   - = None: 생략 시 기본값 None → 전체 캐시 삭제 대상으로 해석
+# -> int: 삭제된 파일 개수를 int로 반환
 def clear_plmn_cache(plmn: str | None = None) -> int:
     """공통 PLMN pickle cache를 삭제하고 삭제된 파일 수를 반환한다."""
     if not CACHE_DIR.exists():
