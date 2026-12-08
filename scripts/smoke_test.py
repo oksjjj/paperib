@@ -59,7 +59,8 @@ def _assert_research_layers_do_not_import_ui() -> None:
 
 def main() -> None:
     from core.features import CORE_FEATURES, PAPER_PLMNS
-    from core.data import DATA_DIR, load_plmn
+    from core.cache import DATA_DIR
+    from core.data import load_plmn
     from core.metrics import point_prf
     from models.pointae import PointAutoEncoder
     from models.clusterae.context import slot_label
