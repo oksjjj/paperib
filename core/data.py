@@ -2,7 +2,7 @@
 
 이 파일은 모델 학습·평가·UI가 함께 사용하는 데이터 접근의 canonical 공통 계층이다.
 raw CSV 로딩, cache 조회, 시간순 분할과 모델용 전처리만 제공한다.
-순위 계산 및 cache 관리 기능은 core/cache.py, 화면 경계 계산은 ui/tool.py에 둔다.
+signature, 경로, 순위 계산 및 cache 관리 기능은 core/cache.py, 화면 경계 계산은 ui/tool.py에 둔다.
 """
 
 from __future__ import annotations
@@ -14,32 +14,13 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
+from core.cache import CACHE_DIR, DATA_DIR, LABEL_DIR, data_signature
 from core.features import metric_columns
 from core.labels import human_anomaly_mask, load_labels
-
-REPO = Path(__file__).resolve().parents[1]
-IB_DATA_DIR = REPO / "data" / "ib_data"
-DATA_DIR = IB_DATA_DIR / "raw"
-CACHE_DIR = IB_DATA_DIR / "cache"
-LABEL_DIR = IB_DATA_DIR / "labels"
 
 DEFAULT_WINDOW = 100
 DEFAULT_TRAIN_RATIO = 0.6
 DEFAULT_VALID_RATIO = 0.2
-
-
-def data_signature(data_dir: Path = DATA_DIR) -> tuple[tuple[str, int, int], ...]:
-    """raw CSV 목록/크기/수정시간으로 cache 유효성을 판단할 signature를 만든다."""
-    # 디렉터리가 없으면 빈 signature → 캐시와도 절대 일치하지 않음
-    if not data_dir.exists():
-        return ()
-    # 각 원소: (파일명, 바이트 크기, 수정시각 ns). 정렬해 순서를 고정한다.
-    rows: list[tuple[str, int, int]] = []
-    for path in sorted(data_dir.glob("*.csv")):
-        stat = path.stat()
-        # 내용 해시 대신 메타데이터만 모아 빠른 변경 감지에 쓴다.
-        rows.append((path.name, int(stat.st_size), int(stat.st_mtime_ns)))
-    return tuple(rows)
 
 
 def load_plmn(
