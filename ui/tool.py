@@ -34,13 +34,11 @@ from plotly.subplots import make_subplots
 
 from core.features import PAPER_PLMNS, metric_columns
 
-from core.data import (
+from core.data import load_plmn as core_load_plmn
+from core.cache import (
     CACHE_DIR as CORE_CACHE_DIR,
     DATA_DIR as CORE_DATA_DIR,
     LABEL_DIR as CORE_LABEL_DIR,
-    load_plmn as core_load_plmn,
-)
-from core.cache import (
     RANK_CACHE_PATH as CORE_RANK_CACHE_PATH,
     load_or_build_ranking as core_load_or_build_ranking,
 )
