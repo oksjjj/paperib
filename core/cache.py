@@ -1,6 +1,6 @@
 """PLMN cache 관리 및 사업자 순위 계산 (학습 전처리와 별도).
 
-UI와 cache 생성 스크립트가 공유한다. 모델 학습에는 필요하지 않다.
+데이터 로더, UI 및 cache 생성 스크립트가 공유한다. 모델 학습 알고리즘과는 별개다.
 """
 from __future__ import annotations
 
@@ -9,10 +9,28 @@ from pathlib import Path
 
 import pandas as pd
 
-from core.data import CACHE_DIR, DATA_DIR, LABEL_DIR, data_signature
+REPO = Path(__file__).resolve().parents[1]
+IB_DATA_DIR = REPO / "data" / "ib_data"
+DATA_DIR = IB_DATA_DIR / "raw"
+CACHE_DIR = IB_DATA_DIR / "cache"
+LABEL_DIR = IB_DATA_DIR / "labels"
 
 RANK_CACHE_PATH = LABEL_DIR / "plmn_rank.csv"
 RANK_SIGNATURE_PATH = CACHE_DIR / "plmn_rank.signature"
+
+
+def data_signature(data_dir: Path = DATA_DIR) -> tuple[tuple[str, int, int], ...]:
+    """raw CSV 목록/크기/수정시간으로 cache 유효성을 판단할 signature를 만든다."""
+    # 디렉터리가 없으면 빈 signature 반환
+    if not data_dir.exists():
+        return ()
+    # 각 원소: (파일명, 바이트 크기, 수정시각 ns). 정렬해 순서를 고정한다.
+    rows: list[tuple[str, int, int]] = []
+    for path in sorted(data_dir.glob("*.csv")):
+        stat = path.stat()
+        # 내용 해시 대신 메타데이터만 모아 빠른 변경 감지에 쓴다.
+        rows.append((path.name, int(stat.st_size), int(stat.st_mtime_ns)))
+    return tuple(rows)
 
 
 def data_signature_text(data_dir: Path = DATA_DIR) -> str:
