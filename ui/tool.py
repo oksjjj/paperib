@@ -38,9 +38,11 @@ from core.data import (
     CACHE_DIR as CORE_CACHE_DIR,
     DATA_DIR as CORE_DATA_DIR,
     LABEL_DIR as CORE_LABEL_DIR,
+    load_plmn as core_load_plmn,
+)
+from core.cache import (
     RANK_CACHE_PATH as CORE_RANK_CACHE_PATH,
     load_or_build_ranking as core_load_or_build_ranking,
-    load_plmn as core_load_plmn,
 )
 
 KST = ZoneInfo("Asia/Seoul")
@@ -470,7 +472,7 @@ def load_or_build_ranking(
     *,
     paper_only: bool = False,
 ) -> pd.DataFrame:
-    """core.data가 관리하는 PLMN 순위를 읽고 UI 표시용 이름만 덧붙인다."""
+    """core.cache가 관리하는 PLMN 순위를 읽고 UI 표시용 이름만 덧붙인다."""
     rank_df = core_load_or_build_ranking(top_n=top_n)
 
     if paper_only:
