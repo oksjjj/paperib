@@ -7,8 +7,8 @@ data/ib_data/raw 아래의 CSV를 한 번씩 읽어 다음 산출물을 만든�
 - data/ib_data/labels/plmn_rank.csv
 - data/ib_data/cache/plmn_rank.signature
 
-기본 실행은 core/features.py의 PAPER_PLMNS에 정의된 10개 사업자를 캐시하고
-연구 대상 밖의 오래된 일반 pickle은 정리한다. --plmn으로 일부 사업자를 선택할 수 있다.
+기본 실행은 core/features.py의 PAPER_PLMNS에 정의된 10개 사업자를 캐시한다.
+--plmn으로 일부 사업자를 선택할 수 있으며 기존 캐시를 자동 삭제하지 않는다.
 
 사용 예:
   python scripts/build_ib_cache.py
@@ -45,23 +45,6 @@ from core.cache import (  # noqa: E402
     save_ranking_cache,
 )
 from core.features import PAPER_PLMNS  # noqa: E402
-
-
-def _prune_caches(keep: set[str]) -> int:
-    """keep 목록에 없는 사업자의 공통 PLMN cache를 삭제하고 삭제 개수를 반환한다."""
-    if not CACHE_DIR.is_dir():
-        return 0
-    removed = 0
-    # 일반 PLMN pickle 중 보존 대상에 없는 파일만 삭제한다. UI score cache는 제외한다.
-    for name in os.listdir(CACHE_DIR):
-        if not name.endswith(".pkl") or "_score_" in name:
-            continue
-        plmn = name[:-4]
-        if plmn in keep:
-            continue
-        os.remove(str(CACHE_DIR / name))
-        removed += 1
-    return removed
 
 
 # 핵심 함수: CSV를 한 번씩 읽어 PLMN별 데이터와 전체 M971 순위를 함께 생성한다.
@@ -176,7 +159,6 @@ def preprocess(
     *,
     plmns: list[str] | None,
     force: bool,
-    prune: bool,
 ) -> None:
     t0 = time.time()
     paper_plmns = set(PAPER_PLMNS)
@@ -187,8 +169,6 @@ def preprocess(
 
     # --force는 아래 저장 단계에서 선택한 캐시만 다시 쓰도록 한다.
     # 기존 파일을 미리 삭제하지 않으므로 raw 조회 실패 시 기존 캐시를 유지한다.
-    # 기본 전체 실행은 연구 대상 밖의 일반 캐시도 정리한다.
-    prune = prune or not plmns
 
     print(f"data dir:  {str(DATA_DIR.resolve())}")
     print(f"cache dir: {str(CACHE_DIR.resolve())}")
@@ -198,11 +178,6 @@ def preprocess(
 
     # 선택한 PLMN의 캐시 생성 및 전체 순위 저장을 수행한다.
     rank_df, written = _build_all_caches(targets=targets, force=force)
-
-    # 일부 PLMN만 재생성해도 나머지 논문 대상 캐시는 보존한다.
-    if prune:
-        removed = _prune_caches(paper_plmns)
-        print(f"pruned {removed} pickle(s) outside paper PLMNs")
 
     print(f"rank file: {RANK_CACHE_PATH} ({len(rank_df)} PLMNs)")
     print(f"done in {time.time() - t0:.1f}s (written={written})")
@@ -233,16 +208,10 @@ def main() -> None:
         action="store_true",
         help="선택한 PLMN 캐시를 강제로 다시 저장",
     )
-    parser.add_argument(
-        "--prune",
-        action="store_true",
-        help="논문 대상 밖의 일반 캐시 삭제 (전체 실행 시 기본 적용)",
-    )
     args = parser.parse_args()
     preprocess(
         plmns=args.plmn,
         force=args.force,
-        prune=args.prune,
     )
 
 
