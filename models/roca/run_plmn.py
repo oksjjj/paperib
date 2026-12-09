@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
+from sklearn.preprocessing import MinMaxScaler
 
 REPO = Path(__file__).resolve().parents[2]
 MODEL_ROOT = REPO / "models" / "roca" / "model"
@@ -37,7 +38,8 @@ MODEL_ROOT = REPO / "models" / "roca" / "model"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from core.data import prepare_plmn
+from core.data import prepare_unlabeled_base
+from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid
 from models.pointae import device_for_run, set_seed
 from models.roca.config import RoCAConfig
@@ -141,12 +143,17 @@ def train_and_eval(
     # 실험 재현성을 위해 공통 seed 유틸리티를 사용한다.
     set_seed(seed)
 
-    # prepare_plmn()은 11개 core feature 선택, 시간순 60/20/20 split,
-    # TRAIN-only MinMaxScaler fit을 수행한다.
-    # 이 공통 함수는 y_valid/y_test도 함께 준비하지만,
-    # 아래 학습 loop에서는 label을 전혀 사용하지 않고 평가 시점에만 y_valid를 읽는다.
-    prep = prepare_plmn(plmn, window=window or 32)
+    # 다른 모델과 동일한 라벨 없는 raw 데이터 준비 함수를 사용한다.
+    prep = prepare_unlabeled_base(plmn, "Asia/Seoul")
     n_feat = len(prep["cols"])
+
+    # RoCA 전용 정규화: TRAIN에만 MinMaxScaler를 fit한다.
+    # VALID/TEST는 TRAIN에서 학습한 동일한 scaler로 transform한다.
+    scaler = MinMaxScaler()
+    train_s = scaler.fit_transform(prep["train"]).astype(np.float32)
+    valid_s = scaler.transform(prep["valid"]).astype(np.float32)
+    test_s = scaler.transform(prep["test"]).astype(np.float32)
+    # 현재 runner는 VALID만 평가하므로 test_s는 학습/평가에 사용하지 않는다.
 
     # config의 input_channels를 현재 실제 feature 수(현재 11개)에 맞춘다.
     cfg = RoCAConfig(input_channels=n_feat)
@@ -177,7 +184,7 @@ def train_and_eval(
     # TRAIN 시계열을 겹치는 window로 변환한다.
     # 기본값 window=32, time_step=16이므로 학습 window는 16 point씩 이동한다.
     train_nct, _ = block_to_nct(
-        prep["train"],
+        train_s,
         window=cfg.window_size,
         time_step=cfg.time_step,
     )
@@ -194,7 +201,7 @@ def train_and_eval(
         num_workers=0,
     )
     if not quiet:
-        print(f"train_windows={len(train_ds)} valid_len={len(prep['valid'])}", flush=True)
+        print(f"train_windows={len(train_ds)} valid_len={len(valid_s)}", flush=True)
 
     # 원본 RoCA backbone: Conv1d + LSTM encoder/decoder + projection head.
     model = base_Model(cfg, device).to(device)
@@ -271,16 +278,19 @@ def train_and_eval(
     # 모델 간 VUS 비교에서는 가능한 모든 point에 score를 붙이는 것이 필요하다.
     # 따라서 평가 score는 stride=1로 다시 계산해 dense point series를 만든다.
     train_scores = score_block(
-        model, center, prep["train"], cfg=cfg, device=device, time_step=1
+        model, center, train_s, cfg=cfg, device=device, time_step=1
     )
     valid_scores = score_block(
-        model, center, prep["valid"], cfg=cfg, device=device, time_step=1
+        model, center, valid_s, cfg=cfg, device=device, time_step=1
     )
     # detection threshold 역시 label 없이 TRAIN score에서만 결정한다.
     thr = train_quantile_threshold(train_scores, threshold_quantile)
 
-    # 여기서부터 validation label을 실제 평가에 사용한다.
-    y_valid = prep["y_valid"]
+    # 모델 학습, score 산출 및 TRAIN threshold 결정이 끝난 뒤 전문가 라벨을 읽는다.
+    # 공통 split과 동일한 행 경계로 VALID 정답 mask를 추출한다.
+    label_doc = load_labels(plmn)
+    y_full = human_anomaly_mask(prep["df"], label_doc.get("labels")).astype(bool)
+    y_valid = y_full[prep["train_end"]:prep["valid_end"]]
     eval_bundle = evaluate_valid(
         y_valid, valid_scores, thr, vus_window=None, sample_minutes=5.0
     )
