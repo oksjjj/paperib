@@ -1,4 +1,4 @@
-"""UI와 독립적인 연구용 데이터 로딩, 시간순 분할, 스케일링 유틸리티.
+"""UI와 독립적인 연구용 데이터 로딩 및 시간순 분할 유틸리티.
 
 이 파일은 모델 학습·평가·UI가 함께 사용하는 데이터 접근의 canonical 공통 계층이다.
 raw CSV 로딩, cache 조회, 시간순 분할과 모델용 전처리만 제공한다.
@@ -12,13 +12,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import MinMaxScaler
 
-from core.cache import CACHE_DIR, DATA_DIR, LABEL_DIR, data_signature
+from core.cache import CACHE_DIR, DATA_DIR, data_signature
 from core.features import metric_columns
-from core.labels import human_anomaly_mask, load_labels
 
-DEFAULT_WINDOW = 100
 DEFAULT_TRAIN_RATIO = 0.6
 DEFAULT_VALID_RATIO = 0.2
 
@@ -110,11 +107,11 @@ def prepare_unlabeled_base(
     train_ratio: float = DEFAULT_TRAIN_RATIO,
     valid_ratio: float = DEFAULT_VALID_RATIO,
 ) -> dict[str, Any]:
-    """HourAE/ClusterAE/TimeAE/DualAE가 공유하는 라벨 없는 기본 데이터 묶음을 만든다.
+    """모든 모델(HourAE/ClusterAE/TimeAE/DualAE/RoCA)이 공유하는 라벨 없는 기본 데이터 묶음을 만든다.
 
     raw 로딩, 11개 core feature 선택, NaN/±inf 처리, UTC/KST 시간 변환,
     시간순 split까지만 공통으로 수행한다. hour/slot/context 계산과 scaler fit은
-    각 모델의 training.py가 담당한다.
+    각 모델의 학습 코드가 담당한다. 전문가 라벨은 평가 단계에서만 로딩한다.
     """
     df = load_plmn(plmn)
     cols = metric_columns(df)
@@ -149,96 +146,4 @@ def prepare_unlabeled_base(
             "test_time_start": str(times.iloc[valid_end]),
             "test_time_end": str(times.iloc[-1]),
         },
-    }
-
-
-def prepare_plmn(
-    plmn: str,
-    *,
-    window: int = DEFAULT_WINDOW,
-    train_ratio: float = DEFAULT_TRAIN_RATIO,
-    valid_ratio: float = DEFAULT_VALID_RATIO,
-) -> dict[str, Any]:
-    """RoCA 같은 window baseline용 공통 데이터 묶음을 만든다.
-
-    1. raw DataFrame 로딩
-    2. 11개 core feature 선택
-    3. NaN/±inf를 0으로 치환
-    4. 시간순 split
-    5. TRAIN에만 MinMaxScaler fit
-    6. VALID/TEST는 같은 scaler로 transform
-    7. 전문가 label은 평가용 mask로만 준비
-    """
-    df = load_plmn(plmn)
-    cols = metric_columns(df)
-    if not cols:
-        raise RuntimeError(f"{plmn}: 사용할 core feature가 없습니다.")
-
-    # df[cols]: 선택한 metric 컬럼만 뽑은 DataFrame (행=시점, 열=feature)
-    # to_numpy: pandas → 2차원 numpy 배열로 변환. 모델/스케일러 입력 형태.
-    #   shape 예: (시점 수 n, feature 수)  ← float64
-    values = df[cols].to_numpy(dtype=np.float64)
-    # nan_to_num: 학습이 깨지지 않게 비정상 숫자를 0으로 치환
-    #   NaN(결측) → 0,  +inf → 0,  -inf → 0
-    values = np.nan_to_num(values, nan=0.0, posinf=0.0, neginf=0.0)
-    # 시간 컬럼도 UTC datetime으로 맞춰 둔다 (split 경계·라벨 매칭용)
-    times = pd.to_datetime(df["time"], utc=True)
-
-    n = len(df)
-    train_end, valid_end = split_indices(n, train_ratio, valid_ratio)
-
-    # 스케일은 TRAIN에만 fit → VALID/TEST에 같은 변환을 적용 (정보 누수 방지)
-    scaler = MinMaxScaler()
-    train_s = scaler.fit_transform(values[:train_end]).astype(np.float32)
-    valid_s = scaler.transform(values[train_end:valid_end]).astype(np.float32)
-    test_s = scaler.transform(values[valid_end:]).astype(np.float32)
-    full_s = np.concatenate([train_s, valid_s, test_s], axis=0)
-
-    # 사람(전문가) 라벨 → 시점별 anomaly bool mask
-    # load_labels: PLMN별 label JSON을 읽는다.
-    #   예: {"plmn": "...", "labels": [{"start": "...", "end": "..."}, ...]}
-    #   파일이 없으면 labels=[] 인 빈 문서를 준다.
-    # human_anomaly_mask: 각 label 구간 [start, end]에 들어가는 행을 True로 표시.
-    #   결과 shape = (n,) bool 배열. True = 그 시점이 anomaly로 표시됨.
-    # 주의: 학습 손실의 정답(y)으로 쓰지 않고, VALID/TEST 평가용으로만 쓴다.
-    label_doc = load_labels(plmn)
-    # y_full: 전체 시점 anomaly 여부. 예 n=100이면
-    #   [False, False, True, True, ..., False]  (길이 100)
-    # label_doc.get("labels"): JSON의 구간 리스트. 없으면 None → 전부 False.
-    y_full = human_anomaly_mask(df, label_doc.get("labels"))
-    # 시간순 split과 같은 경계로 mask도 자른다.
-    # 예: train_end=60, valid_end=80, n=100 이면
-    #   y_full[0:60]   → TRAIN 구간 (여기선 변수로 안 남김; 평가 비대상)
-    #   y_valid = y_full[60:80]  → VALID 20개
-    #   y_test  = y_full[80:]    → TEST 20개
-    y_valid = y_full[train_end:valid_end]
-    y_test = y_full[valid_end:]
-
-    # export/UI에서 쓸 수 있게 split 경계를 문자열 timestamp로도 남긴다.
-    split_meta = {
-        "train_time_end": str(times.iloc[train_end - 1]),
-        "valid_time_start": str(times.iloc[train_end]),
-        "valid_time_end": str(times.iloc[valid_end - 1]),
-        "test_time_start": str(times.iloc[valid_end]) if valid_end < n else str(times.iloc[-1]),
-        "test_time_end": str(times.iloc[-1]),
-    }
-
-    return {
-        "plmn": plmn,
-        "df": df,
-        "cols": cols,
-        "scaler": scaler,
-        "window": int(window),
-        "train_end": train_end,
-        "valid_end": valid_end,
-        "n": n,
-        "train": train_s,
-        "valid": valid_s,
-        "test": test_s,
-        "full": full_s,
-        "times": times,
-        "y_valid": y_valid.astype(bool),
-        "y_test": y_test.astype(bool),
-        "y_full": y_full.astype(bool),
-        "split": split_meta,
     }
