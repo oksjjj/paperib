@@ -143,7 +143,7 @@ def _build_all_caches(
         df.attrs["signature"] = signature
         df.to_pickle(cache_path)
         written += 1
-        # 저장이 끝난 PLMN의 조각 목록 참조를 해제한다.
+        # 캐시 저장이 완료된 PLMN의 원본 DataFrame 조각에 대한 참조를 해제하여 메모리 사용량을 줄인다.
         parts[plmn] = []
         if i % 50 == 0 or i == len(write_plmns):
             print(f"  [{i}/{len(write_plmns)}] wrote {plmn} ({len(df):,} rows)")
