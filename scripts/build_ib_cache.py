@@ -21,19 +21,16 @@ from __future__ import annotations
 
 # argparse: 터미널에서 전달받은 --plmn, --all 등의 실행 옵션을 해석한다.
 import argparse
-# os: 디렉터리의 파일 목록 조회, 파일 존재 여부 확인 및 삭제 등에 사용한다.
+
 import os
-# sys: Python이 모듈을 검색하는 경로(sys.path)를 설정하는 데 사용한다.
 import sys
-# time: CSV 읽기와 pickle 저장에 걸린 시간을 측정한다.
 import time
+
 # defaultdict: 존재하지 않는 key에 접근했을 때 지정한 기본값을 자동으로 만든다.
 # PLMN별 DataFrame 목록(list)과 M971 누적합(int)을 편리하게 관리하는 데 사용한다.
 from collections import defaultdict
-# Path: 문자열 대신 경로 객체를 사용하여 디렉터리와 파일 경로를 조합한다.
-from pathlib import Path
 
-# pandas: CSV 읽기, 사업자별 그룹화, DataFrame 병합 및 pickle 저장을 담당한다.
+from pathlib import Path
 import pandas as pd
 
 # __file__: 현재 스크립트 파일의 경로. resolve(): 절대 경로로 변환한다.
