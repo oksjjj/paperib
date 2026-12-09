@@ -111,7 +111,8 @@ def _build_all_caches(
     rank_df.insert(0, "rank", rank_df.index + 1)
     save_ranking_cache(rank_df, data_signature_text(DATA_DIR))
 
-    # 3. 수집한 데이터를 PLMN별 pickle로 저장한다.
+    # 3. raw 데이터 수집 및 누락 검사가 완료된 후 PLMN별 pickle을 저장한다.
+    # 기존 캐시를 미리 삭제하지 않으므로 raw 조회 실패 시 기존 캐시가 유지된다.
     write_plmns = sorted(parts.keys())
     print(f"writing {len(write_plmns)} pickle caches (signature={signature})...")
     t_write = time.time()
@@ -119,8 +120,9 @@ def _build_all_caches(
     skipped = 0
     for i, plmn in enumerate(write_plmns, start=1):
         cache_path = str(CACHE_DIR / f"{plmn}.pkl")
-        # 기존 pickle의 signature가 일치하면 병합과 저장을 생략한다.
-        # 읽기 오류 또는 signature 불일치 시 새로 생성한다. CSV 조회 자체는 이미 수행되었다.
+        # 일반 실행에서는 signature가 일치하는 기존 캐시의 병합과 저장을 생략한다.
+        # --force를 지정하면 기존 캐시 검사를 건너뛰고 다시 저장한다.
+        # 캐시 읽기 오류 또는 signature 불일치 시에도 새로 생성한다.
         if not force and os.path.exists(cache_path):
             try:
                 cached = pd.read_pickle(cache_path)
@@ -159,9 +161,6 @@ def preprocess(
     force: bool,
 ) -> None:
     t0 = time.time()
-
-    # --force는 아래 저장 단계에서 논문 대상 전체의 캐시를 다시 쓰도록 한다.
-    # 기존 파일을 미리 삭제하지 않으므로 raw 조회 실패 시 기존 캐시를 유지한다.
 
     print(f"data dir:  {str(DATA_DIR.resolve())}")
     print(f"cache dir: {str(CACHE_DIR.resolve())}")
