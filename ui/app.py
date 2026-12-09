@@ -41,7 +41,7 @@ from ui.data_view import (  # noqa: E402
     display_metric,
     display_plmn,
     format_kst,
-    load_or_build_ranking,
+    load_ranking,
     load_plmn,
     parse_time,
     to_plot_time,
@@ -96,7 +96,7 @@ HOST = "127.0.0.1"
 PORT = 8050
 
 # 논문 평가 대상 10개 PLMN만 UI의 사업자 선택 목록에 노출한다.
-rank_df = load_or_build_ranking(top_n=None, paper_only=True)
+rank_df = load_ranking(top_n=None, paper_only=True)
 plmn_options = [
     {
         "label": f"#{int(r.rank):03d}  {display_plmn(r.PLMN)}  ({int(r.M971_sum):,})",
