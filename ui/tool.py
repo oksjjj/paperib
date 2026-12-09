@@ -40,7 +40,7 @@ from core.cache import (
     DATA_DIR as CORE_DATA_DIR,
     LABEL_DIR as CORE_LABEL_DIR,
     RANK_CACHE_PATH as CORE_RANK_CACHE_PATH,
-    load_or_build_ranking as core_load_or_build_ranking,
+    load_ranking as core_load_ranking,
 )
 
 KST = ZoneInfo("Asia/Seoul")
@@ -465,13 +465,13 @@ def filter_paper_plmns(rank_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def load_or_build_ranking(
+def load_ranking(
     top_n: int | None = None,
     *,
     paper_only: bool = False,
 ) -> pd.DataFrame:
     """core.cache가 관리하는 PLMN 순위를 읽고 UI 표시용 이름만 덧붙인다."""
-    rank_df = core_load_or_build_ranking(top_n=top_n)
+    rank_df = core_load_ranking(top_n=top_n)
 
     if paper_only:
         rank_df = filter_paper_plmns(rank_df)
