@@ -21,5 +21,5 @@ git·문서·이슈·주석에 대응표를 올리지 않는다.
 
 ```bash
 python scripts/build_ib_cache.py
-# 기본값은 PAPER_PLMNS 10개 전체이며 --plmn P0480 / --force / --prune 옵션 사용 가능
+# 기본값은 PAPER_PLMNS 10개 전체이며 --plmn P0480 / --force 옵션 사용 가능
 ```
