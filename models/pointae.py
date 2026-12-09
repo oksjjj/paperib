@@ -34,8 +34,11 @@ class PointAutoEncoder(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # 입력 x는 기존 counter feature 뒤에 시간 feature(sin, cos)를 붙인 형태다.
         z = self.encoder(x)
         if self.time_dim:
+            # x[:, self.n_features:]로 기존 feature 뒤의 시간 정보만 추출한다.
+            # latent vector z의 마지막 열 뒤에 시간 정보를 붙여 Decoder에 전달한다(dim=1: 열 방향 결합).
             z = torch.cat((z, x[:, self.n_features:]), dim=1)
         return self.decoder(z)
 
@@ -205,7 +208,8 @@ def fit_decontaminated_group(
 
     stage1_scaler = fit_robust_scaler(x_raw)
     x1 = stage1_scaler.transform(x_raw).astype(np.float32)
-    # sin/cos는 이미 [-1,1] 범위이므로 metric scaler를 적용하지 않는다.
+    # 정규화된 기존 counter feature 뒤에 시간 feature(sin, cos) 2개를 열 방향으로 붙인다.
+    # TimeAE에서는 11개 counter + 2개 시간 feature = 총 13개 열이며, sin/cos에는 scaler를 적용하지 않는다.
     if time_features is not None:
         x1 = np.column_stack((x1, time_features)).astype(np.float32)
     # Stage-1은 그룹마다 서로 다른 난수 초기화를 사용한다.
@@ -242,7 +246,7 @@ def fit_decontaminated_group(
     clean_raw = x_raw[clean_mask]
     final_scaler = fit_robust_scaler(clean_raw)
     x2 = final_scaler.transform(clean_raw).astype(np.float32)
-    # 제거된 metric 행과 동일한 시간 feature 행을 함께 제외한다.
+    # Stage-1에서 제거된 counter 행과 동일한 시간 feature 행을 제외한 뒤 기존 feature 뒤에 붙인다.
     if time_features is not None:
         x2 = np.column_stack((x2, time_features[clean_mask])).astype(np.float32)
     # Final AE는 Stage-1 가중치를 이어서 학습하는 모델이 아니라,
@@ -327,6 +331,7 @@ def score_grouped_models(
             time_dim=0 if time_features is None else time_features.shape[1],
         )
         x = art.final_scaler.transform(values_raw[idx]).astype(np.float32)
+        # 추론 시에도 학습과 동일하게 기존 counter feature 뒤에 시간 feature를 붙인다.
         if time_features is not None:
             x = np.column_stack((x, time_features[idx])).astype(np.float32)
         mse = reconstruction_mse(
