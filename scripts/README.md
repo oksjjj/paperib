@@ -4,11 +4,11 @@
 
 | 파일 | 용도 |
 |---|---|
-| `build_ib_cache.py` | 원본 CSV로부터 공통 PLMN 캐시 및 순위 생성 |
+| `build_ib_cache.py` | PAPER_PLMNS 10개 사업자의 캐시 및 순위 생성 |
 | `smoke_test.py` | 핵심 모듈 import, 모델 forward, 데이터 로딩 및 의존성 검사 |
 
 ```bash
-# IB 공통 캐시 생성 및 검증
+# 논문 대상 10개 사업자의 공통 캐시 생성 및 검증
 .venv/bin/python scripts/build_ib_cache.py
 .venv/bin/python scripts/smoke_test.py
 ```
