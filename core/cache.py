@@ -64,41 +64,6 @@ def clear_plmn_cache(plmn: str | None = None) -> int:
     return removed
 
 
-def build_plmn_ranking(data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    """raw CSV 전체에서 PLMN별 M971 합계를 계산해 내림차순 순위를 만든다."""
-    # PLMN → M971 누적합. 여러 CSV에 걸친 합을 모은다.
-    sums: dict[str, int] = {}
-    for path in sorted(data_dir.glob("*.csv")):
-        try:
-            # 필요한 두 컬럼만 읽어 메모리를 줄인다.
-            chunk = pd.read_csv(path, usecols=["PLMN", "M971"])
-        except ValueError:
-            # PLMN 또는 M971이 없는 CSV는 건너뛴다.
-            continue
-        # groupby("PLMN")["M971"].sum():
-        #   같은 PLMN 행들의 M971을 더해 Series(index=PLMN, value=합)를 만든다.
-        #   예: PLMN A가 10,20 → part["A"] == 30
-        part = chunk.groupby("PLMN")["M971"].sum()
-        # 파일마다 나온 부분합을 전역 dict에 더한다.
-        # sums.get(key, 0): 처음 본 PLMN이면 0부터 시작.
-        for plmn, value in part.items():
-            key = str(plmn)
-            sums[key] = sums.get(key, 0) + int(value)
-
-    # sums dict → 2열 DataFrame(PLMN, M971_sum)으로 만든다.
-    # keys()/values()는 같은 삽입 순서를 따르므로 행이 짝을 맞춘다.
-    # sort_values(..., ascending=False): M971_sum 큰 쪽이 위로 (내림차순)
-    # reset_index(drop=True): 정렬 후 인덱스를 0,1,2...로 다시 매긴다.
-    rank_df = (
-        pd.DataFrame({"PLMN": list(sums.keys()), "M971_sum": list(sums.values())})
-        .sort_values("M971_sum", ascending=False)
-        .reset_index(drop=True)
-    )
-    # insert(0, ...): 맨 앞 열에 rank를 넣는다. index+1 → 1등, 2등, ...
-    rank_df.insert(0, "rank", rank_df.index + 1)
-    return rank_df
-
-
 def save_ranking_cache(rank_df: pd.DataFrame, signature: str | None = None) -> None:
     """PLMN 순위와 raw 데이터 signature를 공통 data 영역에 저장한다."""
     LABEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -111,34 +76,24 @@ def save_ranking_cache(rank_df: pd.DataFrame, signature: str | None = None) -> N
     )
 
 
-def load_or_build_ranking(top_n: int | None = None) -> pd.DataFrame:
-    """현재 raw snapshot과 일치하는 순위 cache를 읽고 필요하면 다시 계산한다."""
-    LABEL_DIR.mkdir(parents=True, exist_ok=True)
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    signature = data_signature_text(DATA_DIR)
-    cached_signature = None
-    if RANK_SIGNATURE_PATH.exists():
+def load_ranking(top_n: int | None = None) -> pd.DataFrame:
+    """build_ib_cache.py가 생성한 순위 파일을 읽는다."""
+    # 순위 생성은 build_ib_cache.py에서만 수행한다.
+    command = "python scripts/build_ib_cache.py"
+    if not RANK_CACHE_PATH.exists():
+        raise FileNotFoundError(f"Ranking cache missing. Run: {command}")
+
+    # raw가 있으면 signature를 검사하여 오래된 순위를 사용하지 않는다.
+    # raw가 없는 환경에서는 저장된 순위 CSV를 그대로 읽을 수 있다.
+    if any(DATA_DIR.glob("*.csv")):
         try:
             cached_signature = RANK_SIGNATURE_PATH.read_text(encoding="utf-8").strip()
         except OSError:
-            pass
+            cached_signature = None
+        if cached_signature != data_signature_text(DATA_DIR):
+            raise RuntimeError(f"Ranking cache is stale. Run: {command}")
 
-    if RANK_CACHE_PATH.exists() and cached_signature == signature:
-        # 캐시 hit: raw가 안 바뀌었으면 저장된 순위 CSV를 그대로 사용
-        rank_df = pd.read_csv(RANK_CACHE_PATH)
-    elif any(DATA_DIR.glob("*.csv")):
-        # raw는 있는데 캐시가 없거나 오래됨 → 다시 계산 후 저장
-        rank_df = build_plmn_ranking(DATA_DIR)
-        save_ranking_cache(rank_df, signature)
-    elif RANK_CACHE_PATH.exists():
-        # raw CSV가 없어도 예전 캐시가 있으면 그걸로 fallback
-        rank_df = pd.read_csv(RANK_CACHE_PATH)
-    else:
-        raise FileNotFoundError(f"No source CSV or ranking cache found under {DATA_DIR}")
-
-    # top_n이 있으면 상위 N개만 잘라 반환
+    rank_df = pd.read_csv(RANK_CACHE_PATH)
     if top_n is not None:
         rank_df = rank_df.head(top_n).copy()
     return rank_df.reset_index(drop=True)
-
-
