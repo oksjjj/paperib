@@ -19,11 +19,7 @@
 | `*.pt` / 모델 checkpoint 디렉터리 | 가중치 (용량) |
 | `data/ib_data/cache/*.pkl` | 로컬 공통 캐시 (`scripts/build_ib_cache.py`로 재생성) |
 
-paper raw 재생성:
-
-```bash
-.venv/bin/python scripts/export_paper_raw.py
-```
+논문 대상 비식별화 CSV는 사용자가 미리 준비하여 `data/ib_data/raw/`에 배치한다. Cache만 필요에 따라 재생성한다.
 
 ## push 후 빌드가 도는 이유 · 끄는 방법
 
