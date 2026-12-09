@@ -163,6 +163,7 @@ def preprocess(
     t0 = time.time()
     paper_plmns = set(PAPER_PLMNS)
     targets = set(plmns) if plmns else paper_plmns
+    # 처리 대상 PLMN 중 논문 연구 대상에 포함되지 않은 PLMN을 차집합으로 추출한다.
     unknown = targets - paper_plmns
     if unknown:
         raise ValueError(f"Unknown paper PLMNs: {', '.join(sorted(unknown))}")
