@@ -421,7 +421,7 @@ def add_split_region_overlays(
 def parse_time(value) -> pd.Timestamp:
     """사용자/UI에서 들어온 시간을 UTC timestamp로 변환한다. timezone이 없으면 KST로 해석한다."""
     if value is None or (isinstance(value, str) and not str(value).strip()):
-        raise ValueError("empty timestamp")
+        raise ValueError("타임스탬프가 비어 있습니다")
     if isinstance(value, pd.Timestamp):
         ts = value
     elif isinstance(value, datetime):
@@ -572,7 +572,7 @@ def list_prediction_sources(plmn: str) -> list[dict[str, str]]:
         n_seg = len(doc.get("labels") or [])
         cols = doc.get("feature_columns") or []
         display_name = {"cluster_ae": "ClusterAE", "hour_ae": "HourAE", "time_ae": "TimeAE", "roca": "RoCA", "dual_temporal_ae": "DualAE-Temporal", "dual_point_ae": "DualAE-Point", "dual_ae": "DualAE-Combined"}.get(model, model)
-        label = f"{display_name} · {run} ({len(cols)}d, {n_seg}구간)"
+        label = f"{display_name} · {run} ({len(cols)}차원, {n_seg}구간)"
         family = 0 if model.lower().startswith("cluster") else (
             1 if model.lower().startswith("hour") else (
                 2 if model.lower().startswith("time") else (3 if model.lower().startswith("roca") else 9)
@@ -726,7 +726,7 @@ def paper_metrics_from_ib_saved(
                 "threshold": _as_float(
                     m.get("valid-pot-threshold") or m.get("pot-threshold")
                 ),
-                "note": "primary · POT from train scores (valid eval, PA)",
+                "note": "기본 · 학습 점수 기준 POT (valid 평가, PA)",
             }
         if (
             _as_float(m.get("valid-bf-f1")) is not None
@@ -737,14 +737,14 @@ def paper_metrics_from_ib_saved(
                 "recall": _as_float(m.get("valid-bf-recall")),
                 "f1": _as_float(m.get("valid-bf-f1")),
                 "threshold": _as_float(m.get("valid-bf-threshold")),
-                "note": "oracle · best-F1 PA on valid labels (saved)",
+                "note": "오라클 · valid 라벨 기준 best-F1 PA (저장값)",
             }
         if "pot" not in out and _as_float(m.get("valid-f1")) is not None:
             ratio = m.get("anormly_ratio")
             try:
                 ratio_note = f"anormly_ratio={float(ratio):g}%"
             except (TypeError, ValueError):
-                ratio_note = "train energy / residual percentile"
+                ratio_note = "학습 에너지 / 잔차 백분위"
             out["pot"] = {
                 "precision": _as_float(m.get("valid-precision")),
                 "recall": _as_float(m.get("valid-recall")),
@@ -752,7 +752,7 @@ def paper_metrics_from_ib_saved(
                 "threshold": _as_float(
                     m.get("energy_threshold") or m.get("threshold")
                 ),
-                "note": f"primary thr on valid · {ratio_note}",
+                "note": f"valid의 기본 임계값 · {ratio_note}",
             }
     else:
         # TEST에서는 학습/개발 단계에서 정한 primary threshold를 그대로 적용한다.
@@ -770,13 +770,13 @@ def paper_metrics_from_ib_saved(
                     or m.get("threshold")
                 ),
                 "note": (
-                    "primary thr (train) applied on **test** · point-wise "
-                    "(not re-fit on test)"
+                    "학습에서 정한 기본 임계값을 **test**에 적용 · 점 단위 "
+                    "(test에서 다시 맞추지 않음)"
                 ),
             }
             if _as_float(m.get("test-pa-f1")) is not None:
                 out["pot"]["note"] += (
-                    f"; saved PA F1={float(m['test-pa-f1']):.4f}"
+                    f"; 저장된 PA F1={float(m['test-pa-f1']):.4f}"
                 )
 
     return out
@@ -1008,7 +1008,7 @@ def paper_metrics_from_flat_metrics(
         "threshold_method": threshold_method or m.get("threshold_method"),
         "score_polarity": m.get("score_polarity") or "higher_is_anomaly",
         "eval_split": m.get("eval_split") or eval_split,
-        "note": "PA-F1 / Accuracy excluded from primary reporting",
+        "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     }
 
 
@@ -1020,7 +1020,7 @@ def _load_evaluate_valid():
     path = Path(__file__).resolve().parents[1] / "common" / "metrics.py"
     spec = importlib.util.spec_from_file_location("paperib_metrics_ui", path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
+        raise ImportError(f"불러올 수 없습니다: {path}")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.evaluate_valid
@@ -1074,7 +1074,7 @@ def paper_metrics_from_vus_bundle(
         "threshold_method": threshold_method,
         "score_polarity": "higher_is_anomaly",
         "eval_split": eval_split,
-        "note": "PA-F1 / Accuracy excluded from primary reporting",
+        "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     }
 
 
@@ -1160,44 +1160,44 @@ def primary_threshold_label(
         model = str((predictions or {}).get("model") or "")
         if str(src).startswith("classical") or model == "classical":
             return {
-                "short": "percentile",
-                "title": "[percentile]",
-                "radio": "percentile (train · classical)",
+                "short": "백분위",
+                "title": "[백분위]",
+                "radio": "백분위 (학습 · classical)",
                 "note": (
-                    "primary · train score percentile on −#fires; "
-                    "binary overlay = OR(IQR,EWMA) (not POT)"
+                    "기본 · −#fires 학습 점수 백분위; "
+                    "이진 오버레이 = OR(IQR, EWMA) (POT 아님)"
                 ),
                 "heading": (
-                    "Detection metrics — classical IQR+EWMA vs best-F1 "
+                    "탐지 지표 — classical IQR+EWMA 대 best-F1 "
                     "point / PA (valid)"
                 ),
-                "overlay": "percentile / OR",
+                "overlay": "백분위 / OR",
             }
         if str(src).startswith("roca") or model == "roca":
             return {
-                "short": "percentile",
-                "title": "[percentile]",
-                "radio": "percentile (train · RoCA)",
+                "short": "백분위",
+                "title": "[백분위]",
+                "radio": "백분위 (학습 · RoCA)",
                 "note": (
-                    "primary thr · train top-percentile on RoCA loss_n "
-                    "(higher = more anomalous). "
-                    "Validation evaluation with train-score percentile threshold."
+                    "기본 임계값 · RoCA loss_n의 학습 상위 백분위 "
+                    "(클수록 이상). "
+                    "학습 점수 백분위 임계값으로 valid를 평가."
                 ),
-                "heading": "RoCA metrics — Event-F1 / Point P-R-F1 / operational",
-                "overlay": "percentile",
+                "heading": "RoCA 지표 — Event-F1 / Point P-R-F1 / 운영",
+                "overlay": "백분위",
             }
         return {
-            "short": "percentile",
-            "title": "[percentile]",
-            "radio": "percentile (train residual)",
+            "short": "백분위",
+            "title": "[백분위]",
+            "radio": "백분위 (학습 잔차)",
             "note": (
-                "primary · LSTM-AD train residual percentile on −MSE (not POT)"
+                "기본 · LSTM-AD 학습 잔차 백분위 (−MSE, POT 아님)"
             ),
             "heading": (
-                "Detection metrics — LSTM-AD percentile vs best-F1 "
+                "탐지 지표 — LSTM-AD 백분위 대 best-F1 "
                 "point / PA (valid)"
             ),
-            "overlay": "percentile",
+            "overlay": "백분위",
         }
     if is_anomalytransformer_prediction(predictions, source=src):
         ratio = (predictions or {}).get("anormly_ratio")
@@ -1208,24 +1208,24 @@ def primary_threshold_label(
         except (TypeError, ValueError):
             ratio_s = "1%"
         return {
-            "short": "percentile",
-            "title": "[percentile]",
-            "radio": f"percentile (train energy · {ratio_s})",
+            "short": "백분위",
+            "title": "[백분위]",
+            "radio": f"백분위 (학습 에너지 · {ratio_s})",
             "note": (
-                f"primary · train energy percentile "
-                f"(100 − anormly_ratio={ratio_s}; not POT)"
+                f"기본 · 학습 에너지 백분위 "
+                f"(100 − anormly_ratio={ratio_s}; POT 아님)"
             ),
             "heading": (
-                "Detection metrics — percentile vs best-F1 point / PA (valid)"
+                "탐지 지표 — 백분위 대 best-F1 point / PA (valid)"
             ),
-            "overlay": "percentile",
+            "overlay": "백분위",
         }
     return {
         "short": "POT",
         "title": "[POT]",
-        "radio": "POT (논문 primary)",
-        "note": "primary · POT on train scores (SPOT; 오버레이 기본)",
-        "heading": "Detection metrics — POT vs best-F1 point / PA (valid)",
+        "radio": "POT (논문 기본)",
+        "note": "기본 · 학습 점수 기준 POT (SPOT; 오버레이 기본)",
+        "heading": "탐지 지표 — POT 대 best-F1 point / PA (valid)",
         "overlay": "POT",
     }
 
@@ -1677,8 +1677,8 @@ def _migrate_anomalytransformer_score_scale(doc: dict[str, Any]) -> None:
     ss["scores"] = new_scores
     ss["threshold"] = 0.0
     ss["note"] = (
-        "score = log10(energy_threshold) - log10(energy); "
-        "higher = more normal; anomaly when score < 0"
+        "점수 = log10(energy_threshold) − log10(energy); "
+        "클수록 정상; 점수가 0보다 작으면 이상"
     )
     doc["score_series"] = ss
     doc["threshold"] = 0.0
@@ -2250,7 +2250,7 @@ def add_label(
 ) -> dict[str, Any]:
     kind = kind.lower()
     if kind not in {"point", "range"}:
-        raise ValueError("kind must be 'point' or 'range'")
+        raise ValueError("kind는 'point' 또는 'range'여야 합니다")
 
     start_ts = parse_time(start)
     end_ts = start_ts if kind == "point" else parse_time(end)
@@ -2291,7 +2291,7 @@ def update_label(doc: dict[str, Any], label_id: str, **fields: Any) -> dict[str,
             found = item
             break
     if found is None:
-        raise KeyError(f"label id not found: {label_id}")
+        raise KeyError(f"라벨 id를 찾을 수 없습니다: {label_id}")
 
     if "kind" in fields:
         found["kind"] = fields["kind"]
@@ -2471,7 +2471,7 @@ def _ranked_hover_texts_matrix(
                 f"{lab}={format_metric_value(v, metric=mid, attempt=att)}"
             )
         if top_n is not None and total > top_n:
-            lines.append(f"... +{total - top_n} more")
+            lines.append(f"... 외 {total - top_n}개")
         texts.append("<br>".join(lines))
     return texts
 
@@ -2889,9 +2889,9 @@ def label_line(item: dict[str, Any]) -> str:
     end = format_kst(item.get("end"))
     reason = label_reason_summary(item)
     if kind == "point":
-        text = f"[점] anomaly · {start} · {reason}"
+        text = f"[점] 이상 · {start} · {reason}"
     else:
-        text = f"[구간] anomaly · {start} → {end} · {reason}"
+        text = f"[구간] 이상 · {start} → {end} · {reason}"
     return f"{text}  ({item.get('id')})"
 
 
@@ -2932,9 +2932,9 @@ def pred_line(
     start = format_kst(item.get("start"))
     end = format_kst(item.get("end"))
     if kind == "point":
-        text = f"[점] model · {start}"
+        text = f"[점] 모델 · {start}"
     else:
-        text = f"[구간] model · {start} → {end}"
+        text = f"[구간] 모델 · {start} → {end}"
     split_tag = pred_chrono_split_tag(item, predictions)
     if split_tag:
         text = f"[{split_tag}] {text}"
@@ -3207,7 +3207,7 @@ def build_figure(
                 x=score_x,
                 y=score_y,
                 mode="lines",
-                name="Anomaly score",
+                name="이상 점수",
                 opacity=0.9,
                 line=dict(color=ANOMALY_SCORE_COLOR, width=1.5),
                 # 라벨 배치용 커스텀 tooltip이 hover를 담당하므로 값 탐색 click은 가능하도록 trace를 유지한다.
@@ -3226,7 +3226,7 @@ def build_figure(
                     width=1.5,
                     dash="dot",
                 ),
-                annotation_text="threshold",
+                annotation_text="임계값",
                 annotation_position="top left",
                 annotation_font=dict(size=10, color=ANOMALY_SCORE_THRESHOLD_COLOR),
                 row=1,
@@ -3376,7 +3376,7 @@ def build_figure(
             )
 
     fig.update_layout(
-        title=title or f"{display_plmn(str(doc.get('plmn')))} anomaly labeling",
+        title=title or f"{display_plmn(str(doc.get('plmn')))} 이상 라벨링",
         # metric 패널 높이는 고정하고 score/label 영역은 별도 높이로 추가한다.
         height=FIGURE_HEIGHT if reserve_score else FIGURE_METRICS_HEIGHT,
         autosize=True,
@@ -3405,7 +3405,7 @@ def build_figure(
 
     if reserve_score:
         fig.update_yaxes(
-            title_text="score",
+            title_text="점수",
             autorange=True,
             fixedrange=True,
             showgrid=True,
@@ -3422,7 +3422,7 @@ def build_figure(
         )
 
     fig.update_yaxes(
-        title_text="value",
+        title_text="값",
         fixedrange=True,
         showline=True,
         mirror=True,
@@ -3455,8 +3455,8 @@ def build_figure(
             col=1,
         )
 
-    _style_label_yaxis(human_label_row, title="human", line="#a16207", font="#854d0e")
-    _style_label_yaxis(model_label_row, title="model", line="#7c3aed", font="#5b21b6")
+    _style_label_yaxis(human_label_row, title="전문가", line="#a16207", font="#854d0e")
+    _style_label_yaxis(model_label_row, title="모델", line="#7c3aed", font="#5b21b6")
 
     tmin, tmax = data_time_bounds(view if len(view) else df)
     x0 = pd.to_datetime(start, utc=True) if start is not None else tmin

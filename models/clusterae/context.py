@@ -56,7 +56,7 @@ def build_train_slot_profiles(
 
     observed_slots = np.unique(train_slots).astype(int)
     if observed_slots.size == 0:
-        raise RuntimeError("no train time slots observed")
+        raise RuntimeError("관측된 TRAIN 시간 slot이 없습니다")
 
     observed_profiles: dict[int, np.ndarray] = {}
     observed_counts: dict[int, int] = {}
@@ -166,7 +166,7 @@ def optimal_contiguous_partition(
 
     if k < 1 or k * m > n:
         raise ValueError(
-            f"infeasible K={k} for n_slots={n}, min_segment_slots={m}"
+            f"K={k} 분할이 불가능합니다 (n_slots={n}, min_segment_slots={m})"
         )
 
     # dp[g,j]: 처음 j개 slot을 정확히 g개 연속 구간으로 나눌 때 최소 SSE.
@@ -196,7 +196,7 @@ def optimal_contiguous_partition(
                 prev[seg, end] = best_start
 
     if not np.isfinite(dp[k, n]):
-        raise RuntimeError(f"failed to build contiguous partition for K={k}")
+        raise RuntimeError(f"K={k} 연속 분할을 구성하지 못했습니다")
 
     # dp[K,288]에서 prev를 역추적하여 0과 288을 포함하는 K+1개 경계를 얻는다.
     boundaries = [n]
@@ -204,7 +204,7 @@ def optimal_contiguous_partition(
     for seg in range(k, 0, -1):
         start = int(prev[seg, end])
         if start < 0:
-            raise RuntimeError(f"invalid DP backtrack for K={k}, seg={seg}")
+            raise RuntimeError(f"DP 역추적이 잘못되었습니다 (K={k}, 구간={seg})")
         boundaries.append(start)
         end = start
     boundaries = sorted(boundaries)
@@ -226,11 +226,11 @@ def fit_context_segmentation(
     n_slots = len(x)
 
     if n_slots != 288:
-        raise RuntimeError(f"expected 288 daily slots, got {n_slots}")
+        raise RuntimeError(f"하루 slot은 288개여야 합니다 (실제={n_slots})")
 
     m = int(cfg.min_segment_slots)
     if m < 1:
-        raise RuntimeError("min_segment_slots must be >= 1")
+        raise RuntimeError("min_segment_slots는 1 이상이어야 합니다")
 
     max_feasible_k = n_slots // m
 
@@ -242,8 +242,8 @@ def fit_context_segmentation(
         upper = min(int(cfg.k_max), max_feasible_k, n_slots - 1)
         if lower > upper:
             raise RuntimeError(
-                f"invalid K range: {lower}..{upper} "
-                f"for min_segment_slots={m}"
+                f"K 범위가 잘못되었습니다: {lower}..{upper} "
+                f"(min_segment_slots={m})"
             )
         candidate_ks = list(range(lower, upper + 1))
 
@@ -285,7 +285,7 @@ def fit_context_segmentation(
         )
 
     if not accepted:
-        raise RuntimeError("no feasible contiguous K segmentation")
+        raise RuntimeError("가능한 연속 K 분할이 없습니다")
 
     # --k를 명시하면 K를 고정하고, 그렇지 않으면 TRAIN profile의 silhouette가 가장 높은 K를 선택한다.
     accepted.sort(key=lambda item: (-item[0], item[1]))

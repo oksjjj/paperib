@@ -47,7 +47,7 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
         )
         stride = sq.itemsize * np.array([time_step * sq.shape[1], sq.shape[1], 1])
     else:
-        raise ValueError(f"expected 1D/2D, got ndim={sq.ndim}")
+        raise ValueError(f"1차원 또는 2차원이어야 합니다 (ndim={sq.ndim})")
     # stride는 메모리의 이동 간격(바이트)이며 copy로 서로 겹치는 view를 독립 배열로 만든다.
     return np.lib.stride_tricks.as_strided(sq, shape=shape, strides=stride).copy()
 
@@ -66,7 +66,7 @@ class RoCAWindowDataset(Dataset):
 
     def __init__(self, samples_nct: np.ndarray, labels: np.ndarray, config: Any):
         if samples_nct.ndim != 3:
-            raise ValueError("samples must be (N, C, T)")
+            raise ValueError("입력은 (N, C, T)여야 합니다")
         # 전체 입력은 (N,C,T), label은 (N,)이다. PyTorch 계산용 dtype으로 맞춘다.
         self.x_data = torch.from_numpy(samples_nct.astype(np.float32))
         self.y_data = torch.from_numpy(labels.astype(np.int64))

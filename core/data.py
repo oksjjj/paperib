@@ -116,7 +116,7 @@ def prepare_unlabeled_base(
     df = load_plmn(plmn)
     cols = metric_columns(df)
     if not cols:
-        raise RuntimeError(f"{plmn}: no raw feature columns")
+        raise RuntimeError(f"{plmn}: raw feature 열이 없습니다")
 
     values = df[cols].to_numpy(dtype=np.float64)
     values = np.nan_to_num(values, nan=0.0, posinf=0.0, neginf=0.0)

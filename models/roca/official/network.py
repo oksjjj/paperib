@@ -146,7 +146,7 @@ class base_Model(nn.Module):
         """한 window batch를 project와 rec_project 두 representation으로 변환한다."""
 
         if torch.isnan(x_in).any():
-            print('tensor contain nan')
+            print('텐서에 nan이 있습니다')
 
         # 1단계: Conv1d로 local temporal pattern을 추출한다.
 

@@ -44,7 +44,7 @@ def fit_branch(values, conditions, n_train, cfg, device, name):
         n_features=values.shape[1], cfg=cfg, device=device,
         time_features=conditions,
     )
-    print(f"{name}: train={art.n_train} removed={art.n_removed} "
+    print(f"{name}: 학습={art.n_train} 제거={art.n_removed} "
           f"final_loss={art.final_final_loss:.6f}", flush=True)
     return art, z, mse
 
@@ -72,7 +72,7 @@ def run(plmn: str, cfg: Config, window: int = 12, eval_test: bool = False):
     offset = window - 1
     windows = causal_windows(attempt, window)
     temporal_art, temporal_z, temporal_mse = fit_branch(
-        windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
+        windows, context[offset:], a - offset, cfg, device, "DualAE 시계열",
     )
     # 원래 point 시간축으로 정렬한다. 처음 W-1개는 window가 없으므로 NaN이다.
     temporal_z = np.pad(temporal_z, (offset, 0), constant_values=np.nan)
@@ -85,7 +85,7 @@ def run(plmn: str, cfg: Config, window: int = 12, eval_test: bool = False):
     attempt_scaled = attempt_scaler.transform(attempt[:, None])
     point_context = np.column_stack([context, attempt_scaled]).astype(np.float32)
     point_art, point_z, point_mse = fit_branch(
-        causes, point_context, a, cfg, device, "DualAE Point",
+        causes, point_context, a, cfg, device, "DualAE 포인트",
     )
 
     # 두 branch의 clean TRAIN 기준 z-score 중 큰 값을 사용한다.
@@ -159,7 +159,7 @@ def run(plmn: str, cfg: Config, window: int = 12, eval_test: bool = False):
             }
             out = pred_dir / f"{plmn}_{source}.json"
             out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(f"{plmn} {source} VUS-PR={payload['metrics']['vus_pr']} saved={out}", flush=True)
+            print(f"{plmn} {source} VUS-PR={payload['metrics']['vus_pr']} 저장={out}", flush=True)
 
 
 def main():

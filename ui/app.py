@@ -108,7 +108,7 @@ plmn_ids = [o["value"] for o in plmn_options]
 _missing_paper = [p for p in PAPER_PLMNS if p not in plmn_ids]
 if _missing_paper:
     raise RuntimeError(
-        "paper PLMNs missing from ranking cache: " + ", ".join(_missing_paper)
+        "순위 캐시에 없는 논문 PLMN: " + ", ".join(_missing_paper)
     )
 
 state: dict = {
@@ -456,12 +456,12 @@ def _threshold_evaluation_table(pred: dict) -> Any | None:
 
     header = html.Tr(
         [
-            html.Th("Method"),
+            html.Th("방법"),
             html.Th("Event-F1"),
             html.Th("Point-F1"),
             html.Th("Precision"),
             html.Th("Recall"),
-            html.Th("FA/day"),
+            html.Th("일평균오탐"),
         ]
     )
     body = []
@@ -564,7 +564,7 @@ def _detection_metrics_panel(pred: dict) -> list[Any]:
     )
     rows: list[Any] = [
         html.Div(
-            f"{tag} metrics — VUS · Event-F1 · Point P/R/F1 · operational · {split}",
+            f"{tag} 지표 — VUS · Event-F1 · Point P/R/F1 · 운영 · {split}",
             style={
                 "fontWeight": "700",
                 "color": accent,
@@ -580,7 +580,7 @@ def _detection_metrics_panel(pred: dict) -> list[Any]:
             f"VUS-ROC = {_fmt_opt(vus_roc)}  "
             f"R-AUC-PR = {_fmt_opt(r_auc_pr)}  "
             f"AUC-PR = {_fmt_opt(auc_pr)}  "
-            f"window = {vus_window if vus_window is not None else '—'}",
+            f"윈도우 = {vus_window if vus_window is not None else '—'}",
             style={
                 "fontFamily": "monospace",
                 "fontSize": "12px",
@@ -596,8 +596,8 @@ def _detection_metrics_panel(pred: dict) -> list[Any]:
                 event.get("recall"),
                 event.get("f1"),
             )
-            + f"  hit={event.get('n_hit_gt')} / gt={event.get('n_gt_events')}  "
-            f"pred_events={event.get('n_pred_events')}",
+            + f"  적중={event.get('n_hit_gt')} / GT={event.get('n_gt_events')}  "
+            f"예측이벤트={event.get('n_pred_events')}",
             style={"fontFamily": "monospace", "fontSize": "12px", "marginBottom": "4px"},
         ),
         html.Div(
@@ -613,14 +613,14 @@ def _detection_metrics_panel(pred: dict) -> list[Any]:
             style={"fontFamily": "monospace", "fontSize": "12px", "marginBottom": "4px"},
         ),
         html.Div(
-            f"FA/day = {_fmt_opt(op.get('false_alarms_per_day'), digits=3)}  "
-            f"(FA events={op.get('n_false_alarm_events')} / "
-            f"days={_fmt_opt(op.get('observation_days'), digits=2)})",
+            f"일평균오탐 = {_fmt_opt(op.get('false_alarms_per_day'), digits=3)}  "
+            f"(오탐이벤트={op.get('n_false_alarm_events')} / "
+            f"일수={_fmt_opt(op.get('observation_days'), digits=2)})",
             style={"fontFamily": "monospace", "fontSize": "12px", "marginBottom": "2px"},
         ),
         html.Div(
-            f"Detection delay (min): mean={_fmt_opt(op.get('mean_detection_delay_min'), digits=2)}  "
-            f"median={_fmt_opt(op.get('median_detection_delay_min'), digits=2)}",
+            f"탐지 지연(분): 평균={_fmt_opt(op.get('mean_detection_delay_min'), digits=2)}  "
+            f"중앙값={_fmt_opt(op.get('median_detection_delay_min'), digits=2)}",
             style={"fontFamily": "monospace", "fontSize": "12px", "marginBottom": "6px"},
         ),
         html.Div(
@@ -642,7 +642,7 @@ def _threshold_mode_options(pred: dict | None = None, source: str | None = None)
     primary = primary_threshold_label(pred, source=src)
     return [
         {"label": primary["radio"], "value": "pot"},
-        {"label": "best-F1 point (analysis only)", "value": "best_f1_point"},
+        {"label": "best-F1 point (분석 전용)", "value": "best_f1_point"},
     ]
 
 
@@ -665,7 +665,7 @@ def _detection_metrics_children() -> list[Any]:
         return [
             html.I(
                 "모델 예측 파일이 없습니다. "
-                "학습·export 후 다시 로드하세요."
+                "학습·내보내기 후 다시 로드하세요."
             )
         ]
     return _detection_metrics_panel(pred)
@@ -685,7 +685,7 @@ def _model_attr_children(item: dict | None):
         if n == 0:
             return html.I(
                 f"모델 예측 파일이 없거나 {split_tag} 구간이 없습니다. "
-                "`run_plmn.py`로 학습·export 후 다시 로드하세요."
+                "`run_plmn.py`로 학습·내보내기 후 다시 로드하세요."
             )
         return html.I(
             f"모델 예측 {n}개 ({split_tag}) — 보라색 구간/점을 클릭하거나 "
@@ -1310,7 +1310,7 @@ def _build_graph(
 
     title = (
         f"#{state['rank']:03d} {display_plmn(state['plmn'])} | "
-        f"labels={len(state['doc']['labels'])}"
+        f"라벨={len(state['doc']['labels'])}개"
     )
     # 체크된 metric만 그려 사업자 전환·필터 응답을 가볍게 한다.
     universe = _metric_universe()
@@ -1707,8 +1707,8 @@ def _place_label_click(ts, click_mode: str):
             opts,
             lid,
             html.Span(
-                f"✔ [점] anomaly 추가됨 ({lid}) {format_kst(ts)} — "
-                "Save Labels로 저장 · 판정 기준을 아래에서 선택하세요",
+                f"✔ [점] 이상 라벨 추가됨 ({lid}) {format_kst(ts)} — "
+                "「라벨 저장」으로 저장 · 판정 기준을 아래에서 선택하세요",
                 style={"color": "green"},
             ),
             _cancel_style(click_mode),
@@ -1787,8 +1787,8 @@ def _place_label_click(ts, click_mode: str):
         opts,
         lid,
         html.Span(
-            f"✔ [구간] anomaly 추가됨 ({lid}) {when} — "
-            "Save Labels로 저장 · 이동(Y자동) · 판정 기준을 아래에서 선택하세요",
+            f"✔ [구간] 이상 라벨 추가됨 ({lid}) {when} — "
+            "「라벨 저장」으로 저장 · 이동(Y자동) · 판정 기준을 아래에서 선택하세요",
             style={"color": "green"},
         ),
         {"display": "none"},
@@ -1831,7 +1831,7 @@ def _apply_label_edge_from_drag(payload) -> str | None:
     _bump_place_rev()
     item = _label_by_id(label_id)
     when = f"{format_kst(item['start'])} → {format_kst(item['end'])}"
-    return f"구간 조절: {when} — Save Labels로 저장"
+    return f"구간 조절: {when} — 「라벨 저장」으로 저장"
 
 
 def _clamp_zoom(start_ts, end_ts):
@@ -2028,15 +2028,15 @@ def _hover_panel_at_row(row: pd.Series):
             thr = float(ss["threshold"])
         elif preds.get("threshold") is not None:
             thr = float(preds["threshold"])
-        thr_txt = f"  (threshold={thr:.2f})" if thr is not None else ""
+        thr_txt = f"  (임계값={thr:.2f})" if thr is not None else ""
         higher = True
         pol = str(preds.get("score_polarity") or "")
         if pol in ("lower_is_anomaly", "low", "lt"):
             higher = False
         anomalous = (score > thr) if higher else (score < thr)
-        flag = " · anomaly" if thr is not None and anomalous else ""
+        flag = " · 이상" if thr is not None and anomalous else ""
         score_block = html.Div(
-            f"Anomaly score = {score:.2f}{thr_txt}{flag}",
+            f"이상 점수 = {score:.2f}{thr_txt}{flag}",
             style={
                 "marginBottom": "6px",
                 "padding": "4px 8px",
@@ -2620,9 +2620,9 @@ _START_MODEL_PRED_OPTS: list = []
 _START_MODEL_SRC_OPTS: list = []
 _START_MODEL_SRC_VALUE = None
 _START_THR_OPTS: list = [
-    {"label": "POT (논문 primary)", "value": "pot"},
-    {"label": "best-F1 point (oracle)", "value": "best_f1_point"},
-    {"label": "best-F1 PA (oracle)", "value": "best_f1"},
+    {"label": "POT (논문 기본)", "value": "pot"},
+    {"label": "best-F1 point (오라클)", "value": "best_f1_point"},
+    {"label": "best-F1 PA (오라클)", "value": "best_f1"},
 ]
 if _START_PLMN:
     # _do_load가 이미 figure를 만들므로 한 번 더 build_graph 하지 않는다.
@@ -2639,13 +2639,13 @@ else:
     _START_FIGURE = _empty_figure()
 
 
-app = Dash(__name__, title="Anomaly Labeling")
+app = Dash(__name__, title="이상 라벨링")
 app.layout = html.Div(
     [
         html.H3("1) 사업자 선택", style={"margin": "4px 0"}),
         html.Div(
             [
-                html.Button("◀ Prev", id="btn-prev", n_clicks=0),
+                html.Button("◀ 이전", id="btn-prev", n_clicks=0),
                 dcc.Dropdown(
                     id="dd-plmn",
                     options=plmn_options,
@@ -2653,7 +2653,7 @@ app.layout = html.Div(
                     clearable=False,
                     style={"width": "560px", "display": "inline-block"},
                 ),
-                html.Button("Next ▶", id="btn-next", n_clicks=0),
+                html.Button("다음 ▶", id="btn-next", n_clicks=0),
             ],
             style={
                 "display": "flex",
@@ -2672,10 +2672,10 @@ app.layout = html.Div(
                     value=_START_MODEL_SRC_VALUE,
                     clearable=True,
                     searchable=False,
-                    placeholder="예측 파일 없음 — 학습 후 export",
+                    placeholder="예측 파일 없음 — 학습 후 내보내기",
                     style={"width": "min(480px, 100%)", "flex": "1 1 280px"},
                 ),
-                html.B("Threshold", style={"marginLeft": "8px", "marginRight": "6px"}),
+                html.B("임계값", style={"marginLeft": "8px", "marginRight": "6px"}),
                 dcc.RadioItems(
                     id="threshold-mode",
                     options=_START_THR_OPTS,
@@ -2683,7 +2683,7 @@ app.layout = html.Div(
                     inline=True,
                     style={"fontSize": "13px"},
                 ),
-                html.B("Metrics", style={"marginLeft": "12px", "marginRight": "6px"}),
+                html.B("지표", style={"marginLeft": "12px", "marginRight": "6px"}),
                 dcc.RadioItems(
                     id="metrics-eval-split",
                     options=[{"label": "valid", "value": "valid"}],
@@ -2752,9 +2752,9 @@ app.layout = html.Div(
                 "borderRadius": "6px",
             },
         ),
-        html.H3("3) Anomaly", style={"margin": "10px 0 4px"}),
+        html.H3("3) 이상 라벨", style={"margin": "10px 0 4px"}),
         html.Div(
-            "anomaly 라벨: 구간은 왼쪽 시작 → 오른쪽 끝 2클릭, 점은 시점 1클릭으로 추가하세요. "
+            "이상 라벨: 구간은 왼쪽 시작 → 오른쪽 끝 2클릭, 점은 시점 1클릭으로 추가하세요. "
             "목록에서 선택 후 구간 편집으로 경계를 조절할 수 있습니다.",
             style={"fontSize": "12px", "color": "#666", "marginBottom": "6px"},
         ),
@@ -2766,14 +2766,14 @@ app.layout = html.Div(
                     value=_START_LABEL_VALUE,
                     clearable=True,
                     searchable=False,
-                    placeholder="anomaly 구간 선택",
+                    placeholder="이상 구간 선택",
                     style={"width": "680px", "flex": "0 0 680px"},
                 ),
                 html.Button("라벨 선택해제", id="btn-clear-selection", n_clicks=0),
                 html.Button("선택 구간으로 줌", id="btn-zoom-selected", n_clicks=0),
                 html.Button("선택 라벨 삭제", id="btn-delete", n_clicks=0),
-                html.Button("Save Labels", id="btn-save", n_clicks=0),
-                html.Button("Reload Saved", id="btn-reload", n_clicks=0),
+                html.Button("라벨 저장", id="btn-save", n_clicks=0),
+                html.Button("저장본 다시 불러오기", id="btn-reload", n_clicks=0),
             ],
             style={
                 "display": "flex",
@@ -3021,7 +3021,7 @@ app.layout = html.Div(
                     type="number",
                     min=0,
                     step="any",
-                    placeholder="max · Enter",
+                    placeholder="최댓값 · Enter",
                     debounce=True,
                     style={"width": "88px", "height": "28px"},
                 ),
@@ -3037,7 +3037,7 @@ app.layout = html.Div(
                     type="number",
                     min=0,
                     step="any",
-                    placeholder="max · Enter",
+                    placeholder="최댓값 · Enter",
                     debounce=True,
                     style={"width": "88px", "height": "28px"},
                 ),
@@ -3201,8 +3201,8 @@ def _model_comparison(plmn):
         ("pr_auc", "PR-AUC"), ("event_f1", "Event-F1"),
         ("event_precision", "Event-P"), ("event_recall", "Event-R"),
         ("f1", "Point-F1"), ("precision", "Point-P"),
-        ("recall", "Point-R"), ("false_alarms_per_day", "FA/day"),
-        ("n_gt_events", "GT events"),
+        ("recall", "Point-R"), ("false_alarms_per_day", "일평균오탐"),
+        ("n_gt_events", "GT 이벤트"),
     ]
     rows = []
     for name, source in (("HourAE", "hour_ae_valid"),
@@ -4222,7 +4222,7 @@ def _main_body(
                 no_update,
                 _label_options(),
                 state.get("highlight_id"),
-                html.Span(f"Saved: {path}", style={"color": "green"}),
+                html.Span(f"저장됨: {path}", style={"color": "green"}),
                 _cancel_style(click_mode),
                 no_update,
                 no_update,
@@ -4281,7 +4281,7 @@ def _main_body(
                 _build_graph(click_mode),
                 opts,
                 next_id,
-                f"삭제됨: {removed_id} — Save Labels로 저장",
+                f"삭제됨: {removed_id} — 「라벨 저장」으로 저장",
                 _cancel_style(click_mode),
                 no_update,
                 no_update,
@@ -7416,9 +7416,9 @@ app.clientside_callback(
                             : hoverMs;
                         var score = nearestScore(at, scoreMs, scoreVals);
                         if (score == null) {
-                            lines.push('Anomaly score = (없음)');
+                            lines.push('이상 점수 = (없음)');
                         } else {
-                            var scoreLine = 'Anomaly score = ' + formatScoreNumber(score);
+                            var scoreLine = '이상 점수 = ' + formatScoreNumber(score);
                             var thr = cache.score_threshold;
                             if (typeof thr === 'number' && isFinite(thr)) {
                                 scoreLine += ' · thr ' + formatScoreNumber(thr);
@@ -7428,7 +7428,7 @@ app.clientside_callback(
                                     || cache.score_polarity === 'lt'
                                 );
                                 var hitThr = higher ? (score > thr) : (score < thr);
-                                if (hitThr) scoreLine += ' · anomaly';
+                                if (hitThr) scoreLine += ' · 이상';
                             }
                             lines.push(scoreLine);
                         }
@@ -7863,11 +7863,11 @@ app.clientside_callback(
                         && isFinite(cache.score_threshold))
                         ? cache.score_threshold : null;
                     if (score == null) {
-                        text += '\\nAnomaly score = (없음)';
+                        text += '\\n이상 점수 = (없음)';
                         if (thr != null) text += '\\nthreshold = ' + formatScoreNumber(thr);
                         return text;
                     }
-                    text += '\\nAnomaly score = ' + formatScoreNumber(score);
+                    text += '\\n이상 점수 = ' + formatScoreNumber(score);
                     if (thr != null) {
                         text += '\\nthreshold = ' + formatScoreNumber(thr);
                         // paperib 기본 규칙은 score가 클수록 anomaly에 가깝다는 것이다.
@@ -7878,7 +7878,7 @@ app.clientside_callback(
                             higher = false;
                         }
                         var hit = higher ? (score > thr) : (score < thr);
-                        if (hit) text += ' · anomaly';
+                        if (hit) text += ' · 이상';
                     }
                     return text;
                 }

@@ -9,7 +9,7 @@
 4. RoCA window 변환과 backbone forward
 5. evaluation 모듈 import
 6. 연구 계층(core/models/evaluation)의 UI 의존성 금지
-7. UI facade import
+7. UI 퍼사드 import
 8. raw 데이터가 있으면 첫 논문 PLMN의 11개 core feature 로딩
 
 실행:
@@ -31,9 +31,9 @@ if str(ROOT) not in sys.path:
 
 
 def check(name: str, fn) -> None:
-    print(f"[CHECK] {name}")
+    print(f"[검사] {name}")
     fn()
-    print(f"[ OK  ] {name}")
+    print(f"[통과] {name}")
 
 
 def _assert_research_layers_do_not_import_ui() -> None:
@@ -54,7 +54,9 @@ def _assert_research_layers_do_not_import_ui() -> None:
                         if module == "ui" or module.startswith("ui."):
                             violations.append(f"{path.relative_to(ROOT)}:{node.lineno} -> import {module}")
     if violations:
-        raise AssertionError("research layer -> ui dependency found:\n" + "\n".join(violations))
+        raise AssertionError(
+            "research 계층에서 ui 의존성이 발견되었습니다:\n" + "\n".join(violations)
+        )
 
 
 def main() -> None:
@@ -69,7 +71,7 @@ def main() -> None:
     from models.roca.official.network import base_Model
 
     check(
-        "core metric",
+        "core 지표",
         lambda: point_prf(
             np.array([False, True]),
             np.array([False, True]),
@@ -85,7 +87,7 @@ def main() -> None:
         y = model(torch.zeros(2, len(CORE_FEATURES)))
         assert tuple(y.shape) == (2, len(CORE_FEATURES))
 
-    check("HourAE forward", _hour_forward)
+    check("HourAE 순전파", _hour_forward)
 
     def _context_forward() -> None:
         model = PointAutoEncoder(
@@ -98,7 +100,7 @@ def main() -> None:
         assert slot_label(0) == "00:00"
         assert slot_label(287) == "23:55"
 
-    check("ClusterAE forward/context helper", _context_forward)
+    check("ClusterAE 순전파/context 보조", _context_forward)
 
     def _time_forward() -> None:
         from models.timeae.run_plmn import time_features
@@ -113,14 +115,14 @@ def main() -> None:
         cfg = Config(stage1_epochs=1, final_epochs=1)
         device = torch.device("cpu")
         art = fit_decontaminated_group(x, cfg=cfg, device=device, group_seed=0,
-                                      group_name="TimeAE smoke", time_features=context)
+                                      group_name="TimeAE 스모크", time_features=context)
         z, mse = score_grouped_models(x, np.zeros(len(x), dtype=int), {0: art},
                                       n_features=x.shape[1], cfg=cfg, device=device,
                                       time_features=context)
         assert z.shape == mse.shape == (len(x),)
         assert np.isfinite(z).all()
 
-    check("TimeAE two-stage fit and scoring", _time_forward)
+    check("TimeAE 2단계 학습과 채점", _time_forward)
 
     def _dual_forward() -> None:
         from models.dualae.run_plmn import causal_windows, fit_branch
@@ -133,12 +135,12 @@ def main() -> None:
         assert windows.shape == (29, 12)
         assert np.array_equal(windows[0], attempt[:12])
         assert np.array_equal(windows[-1], attempt[-12:])
-        _, tz, _ = fit_branch(windows, np.zeros((29, 2)), 25, cfg, device, "temporal smoke")
-        _, pz, _ = fit_branch(rng.normal(size=(40, 10)), np.zeros((40, 3)), 32, cfg, device, "point smoke")
+        _, tz, _ = fit_branch(windows, np.zeros((29, 2)), 25, cfg, device, "temporal 스모크")
+        _, pz, _ = fit_branch(rng.normal(size=(40, 10)), np.zeros((40, 3)), 32, cfg, device, "point 스모크")
         z = np.fmax(np.pad(tz, (11, 0), constant_values=np.nan), pz)
         assert z.shape == (40,) and np.isfinite(z).all()
 
-    check("DualAE causal window and independent branch training", _dual_forward)
+    check("DualAE 인과 윈도우와 독립 분기 학습", _dual_forward)
 
     def _roca_forward() -> None:
         cfg = RoCAConfig(input_channels=len(CORE_FEATURES))
@@ -157,15 +159,15 @@ def main() -> None:
             z, z_hat = model(torch.from_numpy(windows[:2]).float())
         assert z.shape == z_hat.shape
 
-    check("RoCA window/backbone forward", _roca_forward)
+    check("RoCA 윈도우/backbone 순전파", _roca_forward)
 
     def _evaluation_imports() -> None:
         import evaluation.eval_vus  # noqa: F401
         import evaluation.eval_thresholds  # noqa: F401
 
-    check("evaluation imports", _evaluation_imports)
+    check("evaluation 모듈 import", _evaluation_imports)
 
-    check("research layers do not import UI", _assert_research_layers_do_not_import_ui)
+    check("연구 계층의 UI import 없음", _assert_research_layers_do_not_import_ui)
 
     def _ui_facades() -> None:
         # app.py 자체는 Dash 서버용 startup state를 만들기 때문에 여기서는
@@ -175,7 +177,7 @@ def main() -> None:
         import ui.ui_labels  # noqa: F401
         import ui.ui_predictions  # noqa: F401
 
-    check("UI facade imports", _ui_facades)
+    check("UI 퍼사드 import", _ui_facades)
 
     if DATA_DIR.exists() and any(DATA_DIR.glob("*.csv")):
         def _data_load() -> None:
@@ -185,15 +187,15 @@ def main() -> None:
             if not present:
                 raise RuntimeError(f"{plmn}: core feature가 하나도 없습니다.")
             print(
-                f"        {plmn}: rows={len(df):,}, "
-                f"core_features={len(present)}"
+                f"        {plmn}: 행={len(df):,}, "
+                f"core feature={len(present)}"
             )
 
-        check("raw PLMN data load", _data_load)
+        check("raw PLMN 데이터 로드", _data_load)
     else:
-        print("[SKIP ] raw PLMN data load: data/ib_data/raw/*.csv 없음")
+        print("[건너뜀] raw PLMN 데이터 로드: data/ib_data/raw/*.csv 없음")
 
-    print("\n모든 smoke test를 통과했습니다.")
+    print("\n모든 스모크 테스트를 통과했습니다.")
 
 
 if __name__ == "__main__":

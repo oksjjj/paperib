@@ -56,7 +56,7 @@ def _score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:
     times = ss.get("times") or []
     scores = ss.get("scores") or []
     if not times or not scores:
-        raise ValueError("score_series.times/scores not found")
+        raise ValueError("score_series.times/scores가 없습니다")
     n = min(len(times), len(scores))
     t = pd.to_datetime(times[:n], utc=True)
     s = np.asarray(
@@ -136,20 +136,20 @@ def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     scope = p.add_mutually_exclusive_group(required=True)
-    scope.add_argument("--all", action="store_true", help="evaluate all 10 paper PLMNs")
-    scope.add_argument("--plmn", help="evaluate one PLMN")
+    scope.add_argument("--all", action="store_true", help="논문 대상 PLMN 10개를 모두 평가")
+    scope.add_argument("--plmn", help="PLMN 하나만 평가")
     p.add_argument(
         "--models",
         nargs="+",
         choices=sorted(MODEL_FILES),
         default=list(MODEL_FILES),
-        help="prediction models to evaluate",
+        help="평가할 예측 모델",
     )
     p.add_argument(
         "--vus_window",
         type=int,
         default=0,
-        help="fixed VUS tolerance window in points; 0 = median GT event length",
+        help="고정 VUS 허용 구간(포인트). 0이면 GT 이벤트 길이 중앙값",
     )
     args = p.parse_args()
 
@@ -161,7 +161,7 @@ def main() -> None:
         for model in args.models:
             path = PRED_DIR / MODEL_FILES[model].format(plmn=plmn)
             if not path.exists():
-                msg = f"[SKIP] {path.name}: file not found"
+                msg = f"[건너뜀] {path.name}: 파일 없음"
                 print(msg)
                 failures.append(msg)
                 continue
@@ -177,10 +177,10 @@ def main() -> None:
                     f"VUS-ROC={row['vus_roc']} "
                     f"R-AUC-PR={row['r_auc_pr']} "
                     f"AUC-PR={row['auc_pr']} "
-                    f"window={row['vus_window']}"
+                    f"윈도우={row['vus_window']}"
                 )
             except Exception as exc:
-                msg = f"[ERROR] {path.name}: {exc}"
+                msg = f"[오류] {path.name}: {exc}"
                 print(msg, file=sys.stderr)
                 failures.append(msg)
 
@@ -198,11 +198,11 @@ def main() -> None:
             json.dumps(rows, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        print(f"summary CSV:  {csv_path}")
-        print(f"summary JSON: {json_path}")
+        print(f"요약 CSV:  {csv_path}")
+        print(f"요약 JSON: {json_path}")
 
     if failures:
-        print(f"completed with {len(failures)} skipped/failed file(s)")
+        print(f"건너뛰거나 실패한 파일 {len(failures)}개로 완료")
     if not rows:
         raise SystemExit(1)
 

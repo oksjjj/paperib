@@ -229,8 +229,8 @@ def write_prediction(
                 cfg,
             ),
             "note": (
-                "K and contiguous time boundaries are determined from TRAIN profiles "
-                "only. Anomaly scoring uses symmetric mean squared reconstruction error."
+                "K와 연속 시간 경계는 TRAIN 프로파일에서만 정한다. "
+                "이상 점수는 대칭 평균제곱 재구성 오차를 사용한다."
             ),
         },
         "score_series": {
@@ -267,30 +267,30 @@ def print_context_map(
 ) -> None:
     k = int(segment_info["selected_k"])
     print(
-        f"selected K={k} "
+        f"선택 K={k} "
         f"silhouette={segment_info['selected_silhouette']:.4f} "
-        f"within_SSE={segment_info['selected_within_sse']:.4f}",
+        f"내부SSE={segment_info['selected_within_sse']:.4f}",
         flush=True,
     )
 
-    print("K candidates (TRAIN-only contiguous segmentation):", flush=True)
+    print("K 후보 (TRAIN 연속 분할):", flush=True)
     for row in segment_info["candidate_scores"]:
         mark = "*" if row["k"] == k else " "
         print(
             f" {mark} K={row['k']:02d} "
             f"sil={row['silhouette']:.4f} "
             f"SSE={row['within_sse']:.2f} "
-            f"min_slots={row['min_segment_slots']}",
+            f"최소slot={row['min_segment_slots']}",
             flush=True,
         )
 
-    print("discovered contiguous contexts:", flush=True)
+    print("발견한 연속 context:", flush=True)
     for seg in segment_info["segments"]:
         c = int(seg["context_id"])
         n_train = int(np.sum(train_context_ids == c))
         print(
             f"  context={c} {seg['start']} ~ {seg['end']} "
-            f"slots={seg['n_slots']} train_points={n_train}",
+            f"slot수={seg['n_slots']} 학습포인트={n_train}",
             flush=True,
         )
 
@@ -318,12 +318,12 @@ def print_hour24_comparison(
     print("", flush=True)
     print("=" * 86, flush=True)
     print(
-        f"VALID COMPARISON: adaptive K={selected_k} contexts vs fixed 24 hourly AEs",
+        f"VALID 비교: 적응형 K={selected_k}개 context 대 고정 24시간 AE",
         flush=True,
     )
     print("=" * 86, flush=True)
     print(
-        f"{'metric':<20} {'adaptive-K':>16} {'hour-24':>16} {'delta(K-24)':>16}",
+        f"{'지표':<20} {'적응형K':>16} {'24시간':>16} {'차이(K-24)':>16}",
         flush=True,
     )
 
@@ -342,7 +342,7 @@ def print_hour24_comparison(
         d = _metric_delta(context_metrics, hour_metrics, key)
 
         def fmt(v: Any) -> str:
-            return "None" if v is None else f"{float(v):.6f}"
+            return "없음" if v is None else f"{float(v):.6f}"
 
         print(
             f"{label:<20} {fmt(a):>16} {fmt(b):>16} {fmt(d):>16}",
@@ -399,12 +399,12 @@ def run(
     prep["test_slots"] = slots[b:]
 
     print(
-        f"device={device} plmn={plmn} features={len(prep['cols'])} "
-        f"timezone={cfg.timezone}",
+        f"장치={device} plmn={plmn} feature수={len(prep['cols'])} "
+        f"시간대={cfg.timezone}",
         flush=True,
     )
     print(
-        "building robust 5-minute slot profiles and contiguous contexts from TRAIN only",
+        "TRAIN만으로 5분 slot robust profile과 연속 context를 구성한다",
         flush=True,
     )
 
@@ -434,11 +434,12 @@ def run(
     print_context_map(segment_info, train_context_ids)
 
     print(
-        f"stage1 remove={cfg.stage1_remove_pct}% "        f"threshold=mean+{cfg.threshold_sigma}sigma",
+        f"stage1 제거비율={cfg.stage1_remove_pct}% "
+        f"임계값=mean+{cfg.threshold_sigma}sigma",
         flush=True,
     )
     print(
-        "training K context AutoEncoders with NO anomaly labels loaded",
+        "이상 라벨 없이 K개 context AutoEncoder를 학습한다",
         flush=True,
     )
 
@@ -465,8 +466,8 @@ def run(
         artifacts[context_id] = art
 
         print(
-            f"  context={context_id} train={art.n_train} "
-            f"removed={art.n_removed} final={art.n_train - art.n_removed} "
+            f"  context={context_id} 학습={art.n_train} "
+            f"제거={art.n_removed} 최종={art.n_train - art.n_removed} "
             f"stage1_loss={art.stage1_final_loss:.6f} "
             f"final_loss={art.final_final_loss:.6f}",
             flush=True,
@@ -511,7 +512,7 @@ def run(
     )
 
     print(
-        "training/scoring complete; loading expert labels for evaluation only",
+        "학습·점수 산출 완료; 평가용으로만 전문가 라벨을 읽는다",
         flush=True,
     )
     # 중요: 학습과 점수 산출이 완료된 뒤에야 전문가 GT를 읽는다. 아래에서는 성능 평가에만 사용한다.
@@ -578,29 +579,29 @@ def run(
         f"PR-AUC={valid_bundle['pr_auc']} "
         f"Event-F1={valid_bundle['event']['f1']} "
         f"Event-Recall={valid_bundle['event']['recall']} "
-        f"FA/day={valid_bundle['operational']['false_alarms_per_day']} "
+        f"일평균오탐={valid_bundle['operational']['false_alarms_per_day']} "
         f"VUS-window={valid_vus_window}",
         flush=True,
     )
 
-    print("GT event max-score percentiles:", flush=True)
+    print("GT 이벤트별 최대 점수 백분위:", flush=True)
     for row in valid_bundle.get("event_score_diagnostics") or []:
         pct = row.get("max_score_percentile")
-        pct_text = "None" if pct is None else f"{100.0 * pct:.1f}%"
+        pct_text = "없음" if pct is None else f"{100.0 * pct:.1f}%"
         print(
-            f"  event {row['event_id']}: {pct_text} "
-            f"detected={row['detected']} "
-            f"n_pred_points={row['n_pred_points']}",
+            f"  이벤트 {row['event_id']}: {pct_text} "
+            f"탐지={row['detected']} "
+            f"예측포인트수={row['n_pred_points']}",
             flush=True,
         )
 
     finite_train = train_scores[np.isfinite(train_scores)]
     if finite_train.size:
         print(
-            f"train calibrated score: mean={np.mean(finite_train):.3f} "
-            f"std={np.std(finite_train):.3f} "
+            f"TRAIN 보정 점수: 평균={np.mean(finite_train):.3f} "
+            f"표준편차={np.std(finite_train):.3f} "
             f"q99={np.quantile(finite_train, 0.99):.3f} "
-            f"max={np.max(finite_train):.3f}",
+            f"최대={np.max(finite_train):.3f}",
             flush=True,
         )
 
@@ -645,8 +646,8 @@ def run(
             f"PR-AUC={test_bundle['pr_auc']} "
             f"Event-F1={test_bundle['event']['f1']} "
             f"Event-Recall={test_bundle['event']['recall']} "
-            f"FA/day={test_bundle['operational']['false_alarms_per_day']} "
-            f"VUS-window={valid_vus_window} (fixed from validation)",
+            f"일평균오탐={test_bundle['operational']['false_alarms_per_day']} "
+            f"VUS-window={valid_vus_window} (validation에서 고정)",
             flush=True,
         )
 
@@ -654,7 +655,7 @@ def run(
     if compare_hour24:
         print("", flush=True)
         print(
-            "training fixed 24-hour HourAE baseline with identical AE hyperparameters",
+            "동일한 AE 하이퍼파라미터로 고정 24시간 HourAE를 학습한다",
             flush=True,
         )
         hour24_result = run_hour24_baseline(
@@ -683,7 +684,7 @@ def main() -> None:
         "--k",
         type=int,
         default=0,
-        help="fixed number of contiguous segments; 0 means train-only automatic K",
+        help="연속 구간 개수를 고정한다. 0이면 TRAIN만으로 K를 자동 선택한다",
     )
     p.add_argument("--k_min", type=int, default=2)
     p.add_argument("--k_max", type=int, default=24)
@@ -691,7 +692,7 @@ def main() -> None:
     p.add_argument(
         "--median_only_profile",
         action="store_true",
-        help="segment slots by median only instead of median+MAD",
+        help="median+MAD 대신 median만으로 slot을 분할한다",
     )
 
     p.add_argument("--stage1_remove_pct", type=float, default=5.0)
@@ -708,40 +709,40 @@ def main() -> None:
     p.add_argument(
         "--skip_hour24_compare",
         action="store_true",
-        help="skip retraining/comparison against the fixed 24-hour HourAE baseline",
+        help="고정 24시간 HourAE 재학습과 비교를 건너뛴다",
     )
     p.add_argument(
         "--eval_test",
         action="store_true",
-        help="also evaluate held-out test after validation choices are frozen",
+        help="기본은 validation만 평가한다. 이 옵션을 주면 남겨 둔 test 구간까지 평가한다.",
     )
     args = p.parse_args()
 
     if args.k < 0:
-        p.error("--k must be 0 (auto) or >= 2")
+        p.error("--k는 0(자동) 또는 2 이상이어야 합니다")
     if args.k == 1:
-        p.error("--k=1 is the global-AE baseline, not context segmentation")
+        p.error("--k=1은 전역 AE이며 context 분할이 아닙니다")
     if args.k_min < 2:
-        p.error("--k_min must be >= 2")
+        p.error("--k_min은 2 이상이어야 합니다")
     if args.k_max < args.k_min:
-        p.error("--k_max must be >= k_min")
+        p.error("--k_max는 k_min 이상이어야 합니다")
     if args.min_segment_slots < 1:
-        p.error("--min_segment_slots must be >= 1")
+        p.error("--min_segment_slots는 1 이상이어야 합니다")
 
     if not (0.0 < args.stage1_remove_pct < 50.0):
-        p.error("--stage1_remove_pct must be in (0,50)")
+        p.error("--stage1_remove_pct는 (0, 50) 사이여야 합니다")
     if args.threshold_sigma <= 0:
-        p.error("--threshold_sigma must be > 0")
+        p.error("--threshold_sigma는 0보다 커야 합니다")
     if args.hidden_dim < 2:
-        p.error("--hidden_dim must be >= 2")
+        p.error("--hidden_dim은 2 이상이어야 합니다")
     if args.latent_dim < 1 or args.latent_dim >= args.hidden_dim:
-        p.error("--latent_dim must be >=1 and < hidden_dim")
+        p.error("--latent_dim은 1 이상이고 hidden_dim보다 작아야 합니다")
     if args.stage1_epochs < 1 or args.final_epochs < 1:
-        p.error("epochs must be >= 1")
+        p.error("epochs는 1 이상이어야 합니다")
     if args.batch_size < 1:
-        p.error("--batch_size must be >= 1")
+        p.error("--batch_size는 1 이상이어야 합니다")
     if args.lr <= 0:
-        p.error("--lr must be > 0")
+        p.error("--lr는 0보다 커야 합니다")
 
     # argparse로 받은 실험 설정을 Config에 전달한다. 실제 모델 학습은 run()에서 시작한다.
     cfg = Config(

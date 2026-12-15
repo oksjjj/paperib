@@ -204,7 +204,7 @@ def fit_decontaminated_group(
     """한 그룹의 contaminated TRAIN으로 Stage-1 제거 후 fresh Final AE를 학습한다."""
     n = len(x_raw)
     if n < min_train_points:
-        raise RuntimeError(f"{group_name}: too few train points ({n})")
+        raise RuntimeError(f"{group_name}: 학습 포인트가 너무 적습니다 ({n})")
 
     stage1_scaler = fit_robust_scaler(x_raw)
     x1 = stage1_scaler.transform(x_raw).astype(np.float32)
@@ -240,7 +240,8 @@ def fit_decontaminated_group(
 
     if int(clean_mask.sum()) < max(min_train_points, int(0.5 * n)):
         raise RuntimeError(
-            f"{group_name}: stage1 retained only {int(clean_mask.sum())}/{n}"
+            f"{group_name}: stage1 이후 남은 포인트가 너무 적습니다 "
+            f"({int(clean_mask.sum())}/{n})"
         )
 
     clean_raw = x_raw[clean_mask]

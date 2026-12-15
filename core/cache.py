@@ -81,7 +81,7 @@ def load_ranking(top_n: int | None = None) -> pd.DataFrame:
     # 순위 생성은 build_ib_cache.py에서만 수행한다.
     command = "python scripts/build_ib_cache.py"
     if not RANK_CACHE_PATH.exists():
-        raise FileNotFoundError(f"Ranking cache missing. Run: {command}")
+        raise FileNotFoundError(f"순위 캐시가 없습니다. 실행: {command}")
 
     # raw가 있으면 signature를 검사하여 오래된 순위를 사용하지 않는다.
     # raw가 없는 환경에서는 저장된 순위 CSV를 그대로 읽을 수 있다.
@@ -91,7 +91,7 @@ def load_ranking(top_n: int | None = None) -> pd.DataFrame:
         except OSError:
             cached_signature = None
         if cached_signature != data_signature_text(DATA_DIR):
-            raise RuntimeError(f"Ranking cache is stale. Run: {command}")
+            raise RuntimeError(f"순위 캐시가 오래되었습니다. 실행: {command}")
 
     rank_df = pd.read_csv(RANK_CACHE_PATH)
     if top_n is not None:

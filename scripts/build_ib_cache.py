@@ -66,21 +66,21 @@ def _build_all_caches(
 
     csv_files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith(".csv"))
     if not csv_files:
-        raise FileNotFoundError(f"No CSV files under {str(DATA_DIR.resolve())}")
+        raise FileNotFoundError(f"CSV 파일이 없습니다: {str(DATA_DIR.resolve())}")
 
     # parts: PLMN별 DataFrame 조각 목록, m971_sum: PLMN별 Attach 시도 횟수 누적합.
     # defaultdict는 새로운 PLMN에 각각 빈 리스트와 0을 자동으로 할당한다.
     parts: dict[str, list[pd.DataFrame]] = defaultdict(list)
     m971_sum: dict[str, int] = defaultdict(int)
 
-    print(f"scanning {len(csv_files)} CSV files...")
+    print(f"CSV {len(csv_files)}개 스캔 중...")
     t_scan = time.time()
     # 1. CSV를 순회하며 사업자별 데이터를 수집한다.
     for i, file in enumerate(csv_files, start=1):
         path = os.path.join(DATA_DIR, file)
         df = pd.read_csv(path, encoding="utf-8-sig")
         if "PLMN" not in df.columns:
-            print(f"  skip {file} (no PLMN column)")
+            print(f"  건너뜀 {file} (PLMN 열 없음)")
             continue
         # 논문 대상 10개 PLMN만 추출하여 캐시와 순위 생성에 사용한다.
         df = df[df["PLMN"].astype(str).isin(PAPER_PLMNS)]
@@ -93,13 +93,13 @@ def _build_all_caches(
             plmn = str(plmn)
             parts[plmn].append(group)
         if i % 10 == 0 or i == len(csv_files):
-            print(f"  [{i}/{len(csv_files)}] {file}  (groups={len(parts)})")
-    print(f"scan done in {time.time() - t_scan:.1f}s")
+            print(f"  [{i}/{len(csv_files)}] {file}  (그룹={len(parts)})")
+    print(f"스캔 완료 ({time.time() - t_scan:.1f}초)")
 
     # 논문 대상 PLMN의 데이터가 누락되면 일부만 생성하고 성공한 것처럼 종료하지 않는다.
     missing = targets - parts.keys()
     if missing:
-        raise ValueError(f"Missing raw data for PLMNs: {', '.join(sorted(missing))}")
+        raise ValueError(f"raw 데이터가 없는 PLMN: {', '.join(sorted(missing))}")
 
     # 2. 논문 대상 PLMN의 전체 raw 기간 M971 합계로 순위와 signature를 저장한다.
     # 이 순위는 모델 학습용 TRAIN 통계가 아니다.
@@ -114,7 +114,7 @@ def _build_all_caches(
     # 3. raw 데이터 수집 및 누락 검사가 완료된 후 PLMN별 pickle을 저장한다.
     # 기존 캐시를 미리 삭제하지 않으므로 raw 조회 실패 시 기존 캐시가 유지된다.
     write_plmns = sorted(parts.keys())
-    print(f"writing {len(write_plmns)} pickle caches (signature={signature})...")
+    print(f"pickle 캐시 {len(write_plmns)}개 저장 중 (signature={signature})...")
     t_write = time.time()
     written = 0
     skipped = 0
@@ -129,7 +129,7 @@ def _build_all_caches(
                 if cached.attrs.get("signature") == signature:
                     skipped += 1
                     if i % 100 == 0 or i == len(write_plmns):
-                        print(f"  [{i}/{len(write_plmns)}] skip {plmn} (fresh)")
+                        print(f"  [{i}/{len(write_plmns)}] 건너뜀 {plmn} (최신)")
                     continue
             except Exception:
                 pass
@@ -146,11 +146,11 @@ def _build_all_caches(
         # 캐시 저장이 완료된 PLMN의 원본 DataFrame 조각에 대한 참조를 해제하여 메모리 사용량을 줄인다.
         parts[plmn] = []
         if i % 50 == 0 or i == len(write_plmns):
-            print(f"  [{i}/{len(write_plmns)}] wrote {plmn} ({len(df):,} rows)")
+            print(f"  [{i}/{len(write_plmns)}] 저장 {plmn} ({len(df):,}행)")
 
     print(
-        f"write done in {time.time() - t_write:.1f}s "
-        f"(written={written}, skipped={skipped})"
+        f"저장 완료 ({time.time() - t_write:.1f}초) "
+        f"(저장={written}, 건너뜀={skipped})"
     )
     return rank_df, written
 
@@ -162,26 +162,26 @@ def preprocess(
 ) -> None:
     t0 = time.time()
 
-    print(f"data dir:  {str(DATA_DIR.resolve())}")
-    print(f"cache dir: {str(CACHE_DIR.resolve())}")
-    print(f"labels dir:{str(LABEL_DIR.resolve())}")
-    print("existing label JSON files: preserved")
+    print(f"데이터 경로:  {str(DATA_DIR.resolve())}")
+    print(f"캐시 경로:    {str(CACHE_DIR.resolve())}")
+    print(f"라벨 경로:    {str(LABEL_DIR.resolve())}")
+    print("기존 라벨 JSON: 유지")
     print(f"signature: {data_signature_text(DATA_DIR)}")
 
     # 논문 대상 전체의 캐시 생성 및 순위 저장을 수행한다.
     rank_df, written = _build_all_caches(force=force)
 
-    print(f"rank file: {RANK_CACHE_PATH} ({len(rank_df)} PLMNs)")
-    print(f"done in {time.time() - t0:.1f}s (written={written})")
+    print(f"순위 파일: {RANK_CACHE_PATH} (PLMN {len(rank_df)}개)")
+    print(f"완료 ({time.time() - t0:.1f}초, 저장={written})")
 
 
 # 명령행 옵션을 정의하고 preprocess()에 전달한다.
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Rebuild shared IB PLMN caches after updating raw CSV files",
+        description="raw CSV 갱신 후 공통 IB PLMN 캐시를 다시 만듭니다",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "examples:\n"
+            "사용 예:\n"
             "  python scripts/build_ib_cache.py\n"
             "  python scripts/build_ib_cache.py --force\n"
         ),

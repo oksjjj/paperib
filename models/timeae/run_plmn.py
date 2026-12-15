@@ -90,7 +90,7 @@ def run(plmn, cfg, eval_test=False):
         }
         out = pred_dir / f"{plmn}_time_ae_{name}.json"
         out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} saved={out}", flush=True)
+        print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} 저장={out}", flush=True)
 
 
 def main():
@@ -108,7 +108,7 @@ def main():
     plmn, eval_test = args.pop("plmn"), args.pop("eval_test")
     cfg = Config(**args)
     if not 0 < cfg.stage1_remove_pct < 50 or cfg.threshold_sigma <= 0:
-        p.error("stage1_remove_pct must be in (0,50); threshold_sigma must be positive")
+        p.error("stage1_remove_pct는 (0, 50) 사이, threshold_sigma는 양수여야 합니다")
     run(plmn, cfg, eval_test)
 
 

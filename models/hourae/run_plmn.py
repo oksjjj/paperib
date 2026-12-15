@@ -183,9 +183,9 @@ def write_prediction(
             "config": asdict(cfg),
             "hour_models": hour_summary(artifacts, cfg),
             "note": (
-                "Stage-1 removes the top reconstruction-error tail. A fresh "
-                "AutoEncoder is then trained on retained train points. "
-                "All model fitting and split scoring finish before labels load."
+                "Stage-1에서 reconstruction error 상위 구간을 제거한 뒤, "
+                "남은 TRAIN 포인트로 Final AutoEncoder를 처음부터 다시 학습한다. "
+                "라벨은 학습·점수 산출이 모두 끝난 뒤에만 읽는다."
             ),
         },
         "score_series": {
@@ -232,16 +232,17 @@ def run(
     prep["test_hours"] = hours[b:]
 
     print(
-        f"device={device} plmn={plmn} features={len(prep['cols'])} "
-        f"timezone={cfg.timezone}",
+        f"장치={device} plmn={plmn} feature수={len(prep['cols'])} "
+        f"시간대={cfg.timezone}",
         flush=True,
     )
     print(
-        f"stage1 remove={cfg.stage1_remove_pct}% "        f"threshold=mean+{cfg.threshold_sigma}sigma",
+        f"stage1 제거비율={cfg.stage1_remove_pct}% "
+        f"임계값=mean+{cfg.threshold_sigma}sigma",
         flush=True,
     )
     print(
-        "training 24 hourly AutoEncoders with NO anomaly labels loaded",
+        "이상 라벨 없이 24개 시간대별 AutoEncoder를 학습한다",
         flush=True,
     )
 
@@ -266,8 +267,8 @@ def run(
         artifacts[hour] = art
 
         print(
-            f"  hour={hour:02d} train={art.n_train} "
-            f"removed={art.n_removed} final={art.n_train - art.n_removed} "
+            f"  시간={hour:02d} 학습={art.n_train} "
+            f"제거={art.n_removed} 최종={art.n_train - art.n_removed} "
             f"stage1_loss={art.stage1_final_loss:.6f} "
             f"final_loss={art.final_final_loss:.6f}",
             flush=True,
@@ -311,7 +312,7 @@ def run(
     )
 
     print(
-        "training/scoring complete; loading expert labels for evaluation only",
+        "학습·점수 산출 완료; 평가용으로만 전문가 라벨을 읽는다",
         flush=True,
     )
     # 중요: 학습과 점수 산출이 완료된 뒤에야 전문가 GT를 읽는다. 아래에서는 성능 평가에만 사용한다.
@@ -372,29 +373,29 @@ def run(
         f"PR-AUC={valid_bundle['pr_auc']} "
         f"Event-F1={valid_bundle['event']['f1']} "
         f"Event-Recall={valid_bundle['event']['recall']} "
-        f"FA/day={valid_bundle['operational']['false_alarms_per_day']} "
+        f"일평균오탐={valid_bundle['operational']['false_alarms_per_day']} "
         f"VUS-window={valid_vus_window}",
         flush=True,
     )
 
-    print("GT event max-score percentiles:", flush=True)
+    print("GT 이벤트별 최대 점수 백분위:", flush=True)
     for row in valid_bundle.get("event_score_diagnostics") or []:
         pct = row.get("max_score_percentile")
-        pct_text = "None" if pct is None else f"{100.0 * pct:.1f}%"
+        pct_text = "없음" if pct is None else f"{100.0 * pct:.1f}%"
         print(
-            f"  event {row['event_id']}: {pct_text} "
-            f"detected={row['detected']} "
-            f"n_pred_points={row['n_pred_points']}",
+            f"  이벤트 {row['event_id']}: {pct_text} "
+            f"탐지={row['detected']} "
+            f"예측포인트수={row['n_pred_points']}",
             flush=True,
         )
 
     finite_train = train_scores[np.isfinite(train_scores)]
     if finite_train.size:
         print(
-            f"train calibrated score: mean={np.mean(finite_train):.3f} "
-            f"std={np.std(finite_train):.3f} "
+            f"TRAIN 보정 점수: 평균={np.mean(finite_train):.3f} "
+            f"표준편차={np.std(finite_train):.3f} "
             f"q99={np.quantile(finite_train, 0.99):.3f} "
-            f"max={np.max(finite_train):.3f}",
+            f"최대={np.max(finite_train):.3f}",
             flush=True,
         )
 
@@ -437,8 +438,8 @@ def run(
             f"PR-AUC={test_bundle['pr_auc']} "
             f"Event-F1={test_bundle['event']['f1']} "
             f"Event-Recall={test_bundle['event']['recall']} "
-            f"FA/day={test_bundle['operational']['false_alarms_per_day']} "
-            f"VUS-window={valid_vus_window} (fixed from validation)",
+            f"일평균오탐={test_bundle['operational']['false_alarms_per_day']} "
+            f"VUS-window={valid_vus_window} (validation에서 고정)",
             flush=True,
         )
 
@@ -446,6 +447,7 @@ def run(
 
 
 def main() -> None:
+    # CLI 파서를 만들고, -h 도움말 description에 파일 맨 위 docstring(__doc__)을 넣는다.
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plmn", default="P0480")
     p.add_argument("--timezone", default="Asia/Seoul")
@@ -462,24 +464,24 @@ def main() -> None:
     p.add_argument(
         "--eval_test",
         action="store_true",
-        help="also evaluate held-out test after validation choices are frozen",
+        help="기본은 validation만 평가한다. 이 옵션을 주면 남겨 둔 test 구간까지 평가한다.",
     )
     args = p.parse_args()
 
     if not (0.0 < args.stage1_remove_pct < 50.0):
-        p.error("--stage1_remove_pct must be in (0,50)")
+        p.error("--stage1_remove_pct는 (0, 50) 사이여야 합니다")
     if args.threshold_sigma <= 0:
-        p.error("--threshold_sigma must be > 0")
+        p.error("--threshold_sigma는 0보다 커야 합니다")
     if args.hidden_dim < 2:
-        p.error("--hidden_dim must be >= 2")
+        p.error("--hidden_dim은 2 이상이어야 합니다")
     if args.latent_dim < 1 or args.latent_dim >= args.hidden_dim:
-        p.error("--latent_dim must be >=1 and < hidden_dim")
+        p.error("--latent_dim은 1 이상이고 hidden_dim보다 작아야 합니다")
     if args.stage1_epochs < 1 or args.final_epochs < 1:
-        p.error("epochs must be >= 1")
+        p.error("epochs는 1 이상이어야 합니다")
     if args.batch_size < 1:
-        p.error("--batch_size must be >= 1")
+        p.error("--batch_size는 1 이상이어야 합니다")
     if args.lr <= 0:
-        p.error("--lr must be > 0")
+        p.error("--lr는 0보다 커야 합니다")
 
     # argparse로 받은 실험 설정을 Config에 전달한다. 실제 모델 학습은 run()에서 시작한다.
     cfg = Config(

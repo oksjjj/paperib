@@ -57,7 +57,7 @@ def train_quantile_threshold(train_scores: np.ndarray, quantile: float = 0.99) -
     """
     finite = train_scores[np.isfinite(train_scores)]
     if finite.size == 0:
-        raise RuntimeError("no finite train scores for threshold")
+        raise RuntimeError("임계값에 쓸 유한한 TRAIN 점수가 없습니다")
     q = max(0.0, min(1.0, float(quantile)))
     return float(np.quantile(finite, q))
 
@@ -175,9 +175,9 @@ def train_and_eval(
     device = device_for_run()
     if not quiet:
         print(
-            f"device={device} plmn={plmn} window={cfg.window_size} "
-            f"step={cfg.time_step} epochs={cfg.num_epoch} ch={n_feat} "
-            f"ar={cfg.anomaly_ratio} nu={cfg.nu} q={threshold_quantile}",
+            f"장치={device} plmn={plmn} window={cfg.window_size} "
+            f"간격={cfg.time_step} 에폭={cfg.num_epoch} 채널={n_feat} "
+            f"이상비율={cfg.anomaly_ratio} nu={cfg.nu} 분위수={threshold_quantile}",
             flush=True,
         )
 
@@ -201,7 +201,7 @@ def train_and_eval(
         num_workers=0,
     )
     if not quiet:
-        print(f"train_windows={len(train_ds)} valid_len={len(valid_s)}", flush=True)
+        print(f"학습 window={len(train_ds)} VALID길이={len(valid_s)}", flush=True)
 
     # 원본 RoCA backbone: Conv1d + LSTM encoder/decoder + projection head.
     model = base_Model(cfg, device).to(device)
@@ -272,7 +272,7 @@ def train_and_eval(
         scheduler.step(mean_loss)
         history.append({"epoch": epoch, "loss": mean_loss})
         if not quiet:
-            print(f"epoch {epoch}/{cfg.num_epoch} loss={mean_loss:.4f}", flush=True)
+            print(f"에폭 {epoch}/{cfg.num_epoch} 손실={mean_loss:.4f}", flush=True)
 
     # 학습 때는 stride(time_step)=16을 사용하지만,
     # 모델 간 VUS 비교에서는 가능한 모든 point에 score를 붙이는 것이 필요하다.
@@ -367,18 +367,18 @@ def train_and_eval(
         )
         out["pred_path"] = path
         if not quiet:
-            print(f"exported {path}", flush=True)
+            print(f"저장 {path}", flush=True)
             m = out["metrics"]
             print(
-                f"valid Event-F1={m['event_f1']} "
+                f"VALID Event-F1={m['event_f1']} "
                 f"P={m['precision']} R={m['recall']} F1={m['f1']} "
                 f"FA/day={m['false_alarms_per_day']}",
                 flush=True,
             )
             sd = eval_bundle.get("score_distribution") or {}
             print(
-                f"valid score>thr fraction={sd.get('fraction_above_threshold')} "
-                f"q95={sd.get('q95')} max={sd.get('max')}",
+                f"VALID 임계값초과비율={sd.get('fraction_above_threshold')} "
+                f"q95={sd.get('q95')} 최대={sd.get('max')}",
                 flush=True,
             )
     return out
@@ -394,7 +394,7 @@ def main() -> None:
         "--threshold_quantile",
         type=float,
         default=0.99,
-        help="TRAIN score quantile 기반 detection threshold (기본값: 0.99)",
+        help="TRAIN 점수 분위수 기반 탐지 임계값 (기본값: 0.99)",
     )
     p.add_argument("--window", type=int, default=32)
     p.add_argument("--time_step", type=int, default=16)

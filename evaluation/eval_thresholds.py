@@ -53,7 +53,7 @@ from models.clusterae.training import Config
 def _slot_map(segmentation: dict[str, Any]) -> np.ndarray:
     mapping = segmentation.get("slot_to_context") or {}
     if len(mapping) != 288:
-        raise ValueError("checkpoint segmentation.slot_to_context must contain 288 slots")
+        raise ValueError("체크포인트 segmentation.slot_to_context는 슬롯 288개여야 합니다")
     return np.asarray(
         [int(mapping[slot_label(i)]) for i in range(288)],
         dtype=np.int16,
@@ -76,7 +76,7 @@ def _clean_train_scores(
     ckpt_cols = list(checkpoint.get("feature_columns") or [])
     if ckpt_cols and ckpt_cols != list(prep["cols"]):
         raise ValueError(
-            "checkpoint feature columns differ from current data feature columns"
+            "체크포인트 feature 열이 현재 데이터 feature 열과 다릅니다"
         )
 
     slot_to_context = _slot_map(checkpoint["segmentation"])
@@ -110,7 +110,7 @@ def _clean_train_scores(
         )
         clean = stage1_scores <= float(item["stage1_threshold_mse"])
         if int(clean.sum()) < 8:
-            raise ValueError(f"{plmn} context {cid}: too few clean train samples")
+            raise ValueError(f"{plmn} context {cid}: 정상 학습 샘플이 너무 적습니다")
 
         final_model = build_point_autoencoder_from_state(
             item["final_state"],
@@ -129,7 +129,7 @@ def _clean_train_scores(
         scores = np.asarray(scores, dtype=np.float64)
         scores = scores[np.isfinite(scores)]
         if scores.size < 8:
-            raise ValueError(f"{plmn} context {cid}: no finite clean train scores")
+            raise ValueError(f"{plmn} context {cid}: 유한한 정상 학습 점수가 없습니다")
         out[cid] = scores
 
     return out, cfg
@@ -157,7 +157,7 @@ def _pot_threshold(
     s = s[np.isfinite(s)]
     n = int(s.size)
     if n < 8:
-        raise ValueError("too few train scores for POT")
+        raise ValueError("POT용 학습 점수가 너무 적습니다")
 
     u = float(np.quantile(s, u_quantile))
     excess = s[s > u] - u
@@ -184,7 +184,7 @@ def _pot_threshold(
     try:
         shape, loc, scale = genpareto.fit(excess, floc=0.0)
         if not np.isfinite(shape) or not np.isfinite(scale) or scale <= 0:
-            raise ValueError("invalid GPD fit")
+            raise ValueError("GPD 적합이 유효하지 않습니다")
         conditional_cdf = 1.0 - float(alpha / p_u)
         conditional_cdf = float(np.clip(conditional_cdf, 0.0, 1.0 - 1e-12))
         y = float(
@@ -197,7 +197,7 @@ def _pot_threshold(
         )
         threshold = float(u + y)
         if not np.isfinite(threshold):
-            raise ValueError("non-finite POT threshold")
+            raise ValueError("POT 임계값이 유한하지 않습니다")
         meta.update(
             {
                 "gpd_shape": float(shape),
@@ -216,7 +216,7 @@ def _method_specs(args: argparse.Namespace, cfg: Any) -> list[dict[str, Any]]:
     specs: list[dict[str, Any]] = [
         {
             "key": f"sigma_{float(cfg.threshold_sigma):g}",
-            "label": f"Mean + {float(cfg.threshold_sigma):g}σ (current)",
+            "label": f"평균 + {float(cfg.threshold_sigma):g}σ (현재)",
             "kind": "sigma",
             "k": float(cfg.threshold_sigma),
         }
@@ -225,7 +225,7 @@ def _method_specs(args: argparse.Namespace, cfg: Any) -> list[dict[str, Any]]:
         specs.append(
             {
                 "key": f"quantile_{q:g}",
-                "label": f"Quantile q={q:g}",
+                "label": f"분위수 q={q:g}",
                 "kind": "quantile",
                 "q": float(q),
             }
@@ -234,7 +234,7 @@ def _method_specs(args: argparse.Namespace, cfg: Any) -> list[dict[str, Any]]:
         specs.append(
             {
                 "key": f"mad_{k:g}",
-                "label": f"Median + {k:g}·1.4826MAD",
+                "label": f"중앙값 + {k:g}·1.4826MAD",
                 "kind": "mad",
                 "k": float(k),
             }
@@ -287,7 +287,7 @@ def _thresholds_for_method(
                 min_exceedances=int(spec["min_exceedances"]),
             )
         else:
-            raise ValueError(f"unknown threshold kind: {kind}")
+            raise ValueError(f"알 수 없는 threshold 종류: {kind}")
         thresholds[int(cid)] = float(thr)
         details[int(cid)] = meta
 
@@ -353,7 +353,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         raise FileNotFoundError(pred_path)
     if not ckpt_path.exists():
         raise FileNotFoundError(
-            f"{ckpt_path} (ClusterAE checkpoint is required; rerun ClusterAE locally if missing)"
+            f"{ckpt_path} (ClusterAE 체크포인트가 필요합니다. 없으면 로컬에서 다시 실행하세요)"
         )
     if not label_path.exists():
         raise FileNotFoundError(label_path)
@@ -369,7 +369,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
     context_ids = np.asarray(ss.get("context_ids") or [], dtype=np.int16)
     n = min(len(times), len(raw_mse), len(context_ids))
     if n == 0:
-        raise ValueError(f"{pred_path.name}: missing raw score/context series")
+        raise ValueError(f"{pred_path.name}: raw score/context 시계열이 없습니다")
     times = times[:n]
     raw_mse = raw_mse[:n]
     context_ids = context_ids[:n]
@@ -443,8 +443,8 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         "vus_pr": vus_pr,
         "methods": methods,
         "note": (
-            "Method comparisons are validation diagnostics. Do not select and report "
-            "a validation-oracle threshold as final TEST performance."
+            "방법 비교는 validation 진단용이다. validation 오라클 임계값을 "
+            "최종 TEST 성능으로 선택해 보고하지 않는다."
         ),
     }
     pred_doc["threshold_evaluation"] = block
@@ -477,13 +477,13 @@ def main() -> None:
         nargs="+",
         type=float,
         default=[0.01, 0.005, 0.001],
-        help="target unconditional upper-tail probability",
+        help="목표 무조건 상위 꼬리 확률",
     )
     p.add_argument(
         "--pot_u_quantile",
         type=float,
         default=0.98,
-        help="initial POT tail threshold quantile",
+        help="POT 초기 꼬리 임계 분위수",
     )
     p.add_argument(
         "--pot_min_exceedances",
@@ -494,17 +494,17 @@ def main() -> None:
 
     for q in args.quantiles:
         if not 0.0 < q < 1.0:
-            p.error("--quantiles values must be in (0,1)")
+            p.error("--quantiles 값은 (0,1) 범위여야 합니다")
     for k in args.mad_k:
         if k <= 0:
-            p.error("--mad_k values must be > 0")
+            p.error("--mad_k 값은 0보다 커야 합니다")
     for a in args.pot_alpha:
         if not 0.0 < a < 1.0:
-            p.error("--pot_alpha values must be in (0,1)")
+            p.error("--pot_alpha 값은 (0,1) 범위여야 합니다")
     if not 0.5 < args.pot_u_quantile < 1.0:
-        p.error("--pot_u_quantile must be in (0.5,1)")
+        p.error("--pot_u_quantile은 (0.5,1) 범위여야 합니다")
     if args.pot_min_exceedances < 5:
-        p.error("--pot_min_exceedances must be >= 5")
+        p.error("--pot_min_exceedances는 5 이상이어야 합니다")
 
     plmns = PAPER_PLMNS if args.all else [str(args.plmn)]
     rows: list[dict[str, Any]] = []
@@ -521,10 +521,10 @@ def main() -> None:
                     f"Event-F1={r['event_f1']:.4f} "
                     f"Point-F1={r['f1']:.4f} "
                     f"P={r['precision']:.4f} R={r['recall']:.4f} "
-                    f"FA/day={r['false_alarms_per_day']:.3f}"
+                    f"일평균오탐={r['false_alarms_per_day']:.3f}"
                 )
         except Exception as exc:
-            msg = f"[ERROR] {plmn}: {exc}"
+            msg = f"[오류] {plmn}: {exc}"
             print(msg, file=sys.stderr)
             failures.append(msg)
 
@@ -565,11 +565,11 @@ def main() -> None:
             writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
-        print(f"\nsummary CSV:  {csv_path}")
-        print(f"summary JSON: {json_path}")
+        print(f"\n요약 CSV:  {csv_path}")
+        print(f"요약 JSON: {json_path}")
 
     if failures:
-        print(f"completed with {len(failures)} failed PLMN(s)")
+        print(f"실패한 PLMN {len(failures)}개로 완료")
     if not rows:
         raise SystemExit(1)
 
