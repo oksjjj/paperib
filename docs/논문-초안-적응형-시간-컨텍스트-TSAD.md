@@ -29,19 +29,19 @@
 
 그러나 실제 운영 데이터는 공개 benchmark와 다른 특성을 가진다. 첫째, 학습 구간 전체가 정상이라고 보장하기 어렵다. 장애 또는 품질 이상이 과거 학습 데이터에 이미 포함되어 있을 수 있으며, 모든 학습 데이터를 전문가가 사전에 레이블링하는 것은 비용이 크다. 따라서 실제 환경에서는 다음과 같은 contaminated training setting이 자연스럽다.
 
-$$
+```math
 p_{\mathrm{train}}(X)
 =
 (1-\epsilon)p_N(X)+\epsilon p_A(X)
-$$
+```
 
 여기서 $p_N$은 정상 분포, $p_A$는 이상 분포이며, $\epsilon$은 학습 데이터에 포함된 anomaly contamination 비율이다.
 
 둘째, 정상 상태 자체가 하나의 고정된 분포를 따르지 않을 수 있다. 특히 로밍 트래픽은 시간대에 따라 트래픽 규모와 실패/성공 패턴이 달라질 수 있다. 따라서 하나의 전역 분포 $p(X)$를 학습하는 것보다 시간 컨텍스트 $C$를 조건으로 하는 다음 분포가 실제 정상성을 더 잘 표현할 수 있다.
 
-$$
+```math
 p_N(X\mid C)
-$$
+```
 
 셋째, 통계적으로 드문 변화가 모두 운영상 중요한 이상은 아니다. 전문가가 operational anomaly를 판단하는 feature 공간과 모델이 학습하는 feature 공간이 다르면 ground truth와 anomaly score의 의미가 어긋날 수 있다. 따라서 본 연구에서는 전문가 레이블링과 모델 학습에 동일한 11개 core feature를 사용한다.
 
@@ -57,19 +57,19 @@ $$
 
 즉 기존의 window 기반 접근이 다음과 같이 긴 시퀀스를 입력으로 사용하는 반면,
 
-$$
+```math
 [x_{t-L+1},\ldots,x_t]
 \rightarrow
 \text{Temporal Model}
 \rightarrow
 s_t
-$$
+```
 
 본 연구는 다음과 같이 현재 시점의 다변량 상태와 시간 컨텍스트의 관계를 중심으로 anomaly score를 정의한다.
 
-$$
+```math
 s_t=f(x_t\mid c_t)
-$$
+```
 
 따라서 본 연구의 가설은 SKT 인바운드 로밍 데이터에서 모든 이상이 복잡한 subsequence pattern으로 나타난다고 가정하기보다, **시간 컨텍스트에 따라 달라지는 정상 상태로부터의 다변량 point deviation이 더 중요한 이상 단서일 수 있다**는 것이다. 현재 이 관찰은 P0480 development 결과에 기반한 가설이며, 최종적으로는 10개 사업자 실험을 통해 일반적으로 성립하는지 검증한다.
 
@@ -83,29 +83,29 @@ $$
 
 본 연구의 핵심 문제는 다음과 같이 정의한다.
 
-$$
+```math
 \boxed{
 \text{Unlabeled Contaminated Training}
 +
 \text{Context-dependent Normality}
 }
-$$
+```
 
 사업자 $j$의 시간 $t$에서 관측되는 $F$차원 다변량 시계열을
 
-$$
+```math
 x_t\in\mathbb{R}^{F}
-$$
+```
 
 라고 하자. 시간 $t$가 속하는 temporal context를 $c_t$라고 하면 학습 데이터는 다음과 같은 conditional contamination model로 표현할 수 있다.
 
-$$
+```math
 p_{\mathrm{train}}(x\mid c)
 =
 (1-\epsilon_c)p_N(x\mid c)
 +
 \epsilon_c p_A(x\mid c)
-$$
+```
 
 본 연구의 목표는 anomaly label을 사용하지 않고 다음을 동시에 추정하는 것이다.
 
@@ -115,9 +115,9 @@ $$
 
 최종적으로 다음과 같은 anomaly score를 생성하는 것을 목표로 한다.
 
-$$
+```math
 s_t = f(x_t,c_t)
-$$
+```
 
 여기서 $c_t$ 역시 사람이 고정적으로 정의하는 것이 아니라 학습 데이터에서 자동으로 결정한다.
 
@@ -179,13 +179,13 @@ TSAD 방법은 reconstruction-based, prediction-based, density/proximity-based, 
 
 본 연구는 다음과 같은 contaminated training setting을 기본 문제로 둔다.
 
-$$
+```math
 p_{\mathrm{train}}(X)
 =
 (1-\epsilon)p_N(X)
 +
 \epsilon p_A(X)
-$$
+```
 
 Ho와 Armanfard는 contaminated multivariate time series에서 anomaly label 없이 학습하는 TSAD-C를 제안하였다 [1]. TSAD-C는 decontamination과 spatio-temporal modeling을 결합하여 contaminated training 자체를 독립적인 문제로 다룬다.
 
@@ -207,15 +207,15 @@ Ho와 Armanfard는 contaminated multivariate time series에서 anomaly label 없
 
 이를 확률적으로 표현하면 전역 정상 분포
 
-$$
+```math
 p_N(x)
-$$
+```
 
 보다 context를 조건으로 하는 분포
 
-$$
+```math
 p_N(x\mid c)
-$$
+```
 
 가 더 적합할 수 있다.
 
@@ -223,13 +223,13 @@ Porcelli 등은 seasonal time series에서 timestamp-derived condition을 이용
 
 그러나 기존 방법들이 사전에 정의된 hour/day category를 사용하는 경우가 많은 반면, 본 연구는 다음과 같이 context 자체를 train data에서 자동으로 발견하는 것을 목표로 한다.
 
-$$
+```math
 \boxed{
 \text{Predefined Temporal Context}
 \rightarrow
 \text{Data-driven Adaptive Temporal Context}
 }
-$$
+```
 
 이 절에서는 다음을 검토한다.
 
@@ -247,21 +247,21 @@ TSAD에서는 anomaly를 개별 시점의 이상으로 볼 것인지, 일정 길
 
 window/sequence 기반 방법은 일반적으로
 
-$$
+```math
 [x_{t-L+1},\ldots,x_t]
 \rightarrow
 \text{Temporal Model}
 \rightarrow
 s_t
-$$
+```
 
 와 같이 연속된 관측 구간의 temporal dependency를 모델링한다.
 
 반면 본 연구에서 검토하는 context-aware point-wise 방식은 현재 시점의 다변량 상태를 해당 시간 context의 정상 상태와 비교한다.
 
-$$
+```math
 s_t=f(x_t\mid c_t)
-$$
+```
 
 중요한 점은 본 연구의 point-wise 방식이 시간을 무시하는 정적 anomaly detection이 아니라는 것이다. 시간 정보는 temporal context $c_t$의 형태로 명시적으로 사용된다.
 
@@ -282,24 +282,24 @@ P0480의 preliminary experiment에서는 sequence/window 기반 모델보다 con
 
 평균과 표준편차는 극단값에 민감할 수 있으므로 temporal profile을 구성할 때 robust location/scale estimator인 median과 MAD를 사용한다.
 
-$$
+```math
 m_{s,f}
 =
 \operatorname{median}_{d}(x_{d,s,f})
-$$
+```
 
-$$
+```math
 MAD_{s,f}
 =
 \operatorname{median}_{d}
 \left|
 x_{d,s,f}-m_{s,f}
 \right|
-$$
+```
 
 또한 각 temporal context에서 1차 AutoEncoder를 학습한 후 reconstruction error가 높은 train sample을 제거하고 fresh model을 다시 학습한다.
 
-$$
+```math
 D_k
 \rightarrow
 AE_k^{(1)}
@@ -309,7 +309,7 @@ AE_k^{(1)}
 D'_k
 \rightarrow
 AE_k^{(2)}
-$$
+```
 
 이 절에서는 다음을 검토한다.
 
@@ -347,9 +347,9 @@ Boniol 등은 range anomaly에서 tolerance window에 따라 metric이 달라지
 
 본 연구에서는 다음을 primary ranking metric으로 사용한다.
 
-$$
+```math
 \boxed{VUS\text{-}PR}
-$$
+```
 
 특히 anomaly class imbalance가 매우 큰 실제 로밍 데이터에서는 ROC 계열보다 Precision-Recall 기반 지표가 실제 anomaly ranking의 품질을 해석하는 데 더 적합할 수 있다.
 
@@ -375,11 +375,11 @@ PR-AUC는 anomaly class를 중심으로 Precision과 Recall 사이의 trade-off�
 
 실제 이동통신 환경에서 통계적으로 희귀한 변화가 모두 운영상 중요한 anomaly는 아니다.
 
-$$
+```math
 \text{Statistical Anomaly}
 \neq
 \text{Operational Anomaly}
-$$
+```
 
 예를 들어 count가 매우 낮은 지표가 0에서 1로 변하는 현상은 통계적으로 높은 anomaly score를 받을 수 있지만 실제 서비스 영향은 거의 없을 수 있다. 반대로 여러 주요 지표가 동시에 변화하거나 성공률이 하락하는 현상은 운영자가 확인할 가치가 높은 anomaly일 수 있다.
 
@@ -429,15 +429,15 @@ $$
 
 이를 다음과 같이 구분할 수 있다.
 
-$$
+```math
 \mathcal{F}_{label}
 \neq
 \mathcal{F}_{model}
-$$
+```
 
 이면 ground truth와 model score의 의미가 완전히 일치한다고 보기 어렵다. 따라서 최종 실험에서는
 
-$$
+```math
 \boxed{
 \mathcal{F}_{label}
 =
@@ -445,7 +445,7 @@ $$
 =
 \mathcal{F}_{core}
 }
-$$
+```
 
 로 설정한다.
 
@@ -490,15 +490,15 @@ core feature 선택은 P0480 validation 성능이나 anomaly label을 기준으�
 
 각 사업자의 전체 시계열은 시간 순서를 유지하여 다음과 같이 분할한다.
 
-$$
+```math
 Train:60\%,\qquad Validation:20\%,\qquad Test:20\%
-$$
+```
 
 Train set에는 실제 anomaly가 포함될 수 있으며, train anomaly label은 모델 학습이나 context discovery 과정에서 사용하지 않는다.
 
-$$
+```math
 \boxed{\text{Train anomaly labels used}=0}
-$$
+```
 
 Validation set은 development 단계의 분석과 method 설계 검증에 사용하며, Test set은 최종 방법을 확정한 후 최종 성능 평가에만 사용한다.
 
@@ -538,49 +538,49 @@ Operational anomaly detection
 
 5분 간격 시계열의 경우 하루는 총 288개의 time slot으로 구성된다.
 
-$$
+```math
 S=\{0,1,\ldots,287\}
-$$
+```
 
 각 slot $s$에 대해 train period의 여러 날짜에서 동일한 시간대의 관측치를 수집한다.
 
-$$
+```math
 X_s
 =
 \{x_{d,s}\mid d\in D_{\mathrm{train}}\}
-$$
+```
 
 학습 데이터에 anomaly가 포함될 수 있으므로 평균보다 outlier의 영향을 적게 받는 median과 MAD를 사용한다.
 
 feature $f$에 대한 slot $s$의 중심은 다음과 같다.
 
-$$
+```math
 m_{s,f}
 =
 \operatorname{median}_{d}(x_{d,s,f})
-$$
+```
 
 변동성은 다음과 같이 정의한다.
 
-$$
+```math
 MAD_{s,f}
 =
 \operatorname{median}_{d}
 \left|
 x_{d,s,f}-m_{s,f}
 \right|
-$$
+```
 
 최종 temporal profile은 다음과 같이 구성한다.
 
-$$
+```math
 p_s
 =
 [
 m_{s,1},\ldots,m_{s,F},
 MAD_{s,1},\ldots,MAD_{s,F}
 ]
-$$
+```
 
 feature별 scale 차이가 segmentation을 지배하지 않도록 train-only RobustScaler를 적용한다.
 
@@ -590,40 +590,40 @@ feature별 scale 차이가 segmentation을 지배하지 않도록 train-only Rob
 
 하루의 288개 profile을 $K$개의 연속 segment로 나눈다고 하자.
 
-$$
+```math
 \mathcal{S}
 =
 \{S_1,S_2,\ldots,S_K\}
-$$
+```
 
 각 segment 내부의 profile이 최대한 유사하도록 다음 within-segment SSE를 최소화한다.
 
-$$
+```math
 J_K
 =
 \sum_{k=1}^{K}
 \sum_{s\in S_k}
 \|p_s-\mu_k\|_2^2
-$$
+```
 
 여기서 $\mu_k$는 $k$번째 segment의 평균 profile이다.
 
 각 후보 $K$에 대해 시간 순서를 보존하는 최적 partition을 dynamic programming으로 계산한다. 현재 후보 범위는 다음과 같다.
 
-$$
+```math
 K\in\{2,\ldots,24\}
-$$
+```
 
 너무 짧은 segment가 생성되는 것을 방지하기 위해 최소 segment 길이를 설정한다. 현재 구현에서는 3개의 slot, 즉 15분을 최소 단위로 사용한다.
 
 각 $K$에 대해 최적 contiguous partition을 얻은 후 train profile에 대한 silhouette score를 계산한다.
 
-$$
+```math
 K^*
 =
 \arg\max_K
 Silhouette(K)
-$$
+```
 
 이 과정에는 validation/test label이 사용되지 않는다.
 
@@ -635,31 +635,31 @@ $$
 
 현재 구조는 다음과 같다.
 
-$$
+```math
 F
 \rightarrow 32
 \rightarrow 8
 \rightarrow 32
 \rightarrow F
-$$
+```
 
 최종 실험에서는 모든 사업자에서 $F=11$이며 ReLU activation과 Adam optimizer를 사용한다.
 
 context $k$에 속하는 train sample 집합을
 
-$$
+```math
 D_k
 =
 \{x_t\mid c_t=k\}
-$$
+```
 
 라고 하면 각 context마다 별도의 scaler와 AutoEncoder를 학습한다.
 
 이와 같이 context를 분리하면 다음과 같은 조건부 정상 분포를 모델링하는 효과를 가진다.
 
-$$
+```math
 p_N(x\mid c=k)
-$$
+```
 
 ## 4.5 Context-wise Iterative Decontamination
 
@@ -669,32 +669,32 @@ $$
 
 context $k$의 모든 train point를 이용해 첫 번째 AutoEncoder를 학습한다.
 
-$$
+```math
 AE_k^{(1)}
 =
 fit(D_k)
-$$
+```
 
 각 train sample의 reconstruction MSE를 계산한다.
 
-$$
+```math
 e_{t}^{(1)}
 =
 \frac{1}{F}
 \sum_{f=1}^{F}
 (x_{t,f}-\hat{x}_{t,f}^{(1)})^2
-$$
+```
 
 현재 구현에서는 reconstruction error 상위 5%를 contamination candidate로 간주한다.
 
-$$
+```math
 D'_k
 =
 \{x_t\in D_k
 \mid
 e_t^{(1)}
 \le Q_{0.95}(e^{(1)}_k)\}
-$$
+```
 
 중요한 점은 이 과정에서 실제 anomaly label을 사용하지 않는다는 것이다.
 
@@ -702,11 +702,11 @@ $$
 
 제거 후 남은 데이터 $D'_k$를 사용하여 새로운 scaler를 학습하고, 새로운 AutoEncoder를 처음부터 재학습한다.
 
-$$
+```math
 AE_k^{(2)}
 =
 fit(D'_k)
-$$
+```
 
 Stage 2 모델은 최종 anomaly scoring에 사용된다.
 
@@ -716,30 +716,30 @@ Stage 2 모델은 최종 anomaly scoring에 사용된다.
 
 최종 AutoEncoder의 reconstruction MSE를
 
-$$
+```math
 e_t
 =
 \frac{1}{F}
 \sum_{f=1}^{F}
 (x_{t,f}-\hat{x}_{t,f})^2
-$$
+```
 
 라고 한다.
 
 각 context에서 decontamination 후 train reconstruction error의 평균과 표준편차를 이용해 z-score 형태로 정규화한다.
 
-$$
+```math
 s_t
 =
 \frac{e_t-\mu_{e,c_t}}
 {\sigma_{e,c_t}+\epsilon}
-$$
+```
 
 현재 기본 anomaly decision은 다음 기준을 사용한다.
 
-$$
+```math
 s_t>3
-$$
+```
 
 다만 P0480 preliminary 결과에서 ranking metric에 비해 FA/day가 여전히 높게 나타났기 때문에, mean + standard deviation 기반 calibration은 최종 방법의 한계로 남아 있다. 최종 연구에서는 train-only empirical quantile 또는 robust calibration을 추가로 비교할 예정이다.
 
@@ -798,12 +798,12 @@ threshold를 적용한 이후 point 수준의 오탐 및 미탐을 분석한다.
 
 GT와 겹치지 않는 predicted event 수를 관측 일수로 나눈다.
 
-$$
+```math
 FA/day
 =
 \frac{N_{\mathrm{false\ alarm\ events}}}
 {N_{\mathrm{observation\ days}}}
-$$
+```
 
 운영 환경에서는 높은 recall뿐 아니라 false alarm burden을 낮추는 것이 중요하므로 핵심 operational metric으로 사용한다.
 
@@ -867,19 +867,19 @@ HourAE는 기존 sequence-based pilot보다 GT anomaly ranking을 향상시켰�
 
 train-only robust profile에 대해 $K=2,\ldots,24$의 contiguous segmentation을 수행한 결과 P0480에서는 silhouette score 기준으로 다음 $K$가 선택되었다.
 
-$$
+```math
 K^*=2
-$$
+```
 
 선택된 temporal context는 다음과 같다.
 
-$$
+```math
 C_1=00{:}00\sim07{:}20
-$$
+```
 
-$$
+```math
 C_2=07{:}25\sim23{:}55
-$$
+```
 
 선택된 silhouette score는 약 0.332였다.
 
@@ -906,13 +906,13 @@ Adaptive context는 고정 24시간 모델보다 VUS-PR을 약 38% 상대 향상
 
 즉 본 문제에서는 다음 trade-off가 존재한다.
 
-$$
+```math
 \boxed{
 \text{Context granularity}
 \leftrightarrow
 \text{Normal-model stability}
 }
-$$
+```
 
 ## 6.4 Event-wise Ranking
 
@@ -1021,9 +1021,9 @@ P0480의 preliminary 결과는 SKT 인바운드 로밍 데이터에서 긴 windo
 
 다만 본 연구의 point-wise 접근은 시간 정보를 제거한 정적 이상 탐지가 아니다. 각 시점 $x_t$는 학습 데이터에서 자동으로 발견한 temporal context $c_t$에 조건화되어 평가되므로, 하루 주기와 시간대별 정상 분포의 차이를 명시적으로 사용한다.
 
-$$
+```math
 s_t=f(x_t\mid c_t)
-$$
+```
 
 따라서 본 연구의 방법은 **context-aware point-wise TSAD**로 해석할 수 있다. 현재 단계에서 sequence 기반 TSAD보다 point-wise 방식이 일반적으로 우수하다고 단정하지 않으며, P0480에서 관찰된 hypothesis를 나머지 9개 사업자의 독립 평가를 통해 검증한다. 최종 10개 사업자 결과에서 동일한 경향이 반복될 경우, 인바운드 로밍 데이터의 anomaly 특성이 복잡한 subsequence modeling보다 context-dependent multivariate deviation으로 더 잘 설명된다는 근거로 해석할 수 있다.
 
@@ -1043,11 +1043,11 @@ P0480 결과에서 24개의 독립 AutoEncoder는 anomaly recall을 높였지만
 
 따라서 다음 두 목표는 동일하지 않다.
 
-$$
+```math
 \text{Temporal profile separation}
 \neq
 \text{Anomaly detection optimum}
-$$
+```
 
 최종 연구에서는 여러 사업자에서 silhouette 기반 $K$가 안정적으로 성능을 향상시키는지 검증하여 train-only context selection 기준의 타당성을 평가한다.
 
@@ -1057,13 +1057,13 @@ P0480 Adaptive ClusterAE의 PR-AUC는 약 0.464로 anomaly prevalence에 비해 
 
 이는 다음 두 문제가 구분되어야 함을 의미한다.
 
-$$
+```math
 \boxed{
 \text{Anomaly Ranking}
 \neq
 \text{Operational Decision Calibration}
 }
-$$
+```
 
 현재 mean + $3\sigma$ threshold는 train과 validation score distribution shift에 민감하다. 따라서 최종 시스템에서는 robust train-only calibration을 별도 검토할 필요가 있다.
 
