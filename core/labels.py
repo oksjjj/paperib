@@ -48,7 +48,10 @@ def anomaly_mask_for_times(
     times: pd.DatetimeIndex | pd.Series,
     labels: list[dict[str, Any]] | None,
 ) -> np.ndarray:
-    """전문가 point/range label을 주어진 시간축의 boolean mask로 변환한다."""
+    """전문가 이상 구간 레이블을 각 시점의 정상/이상 boolean 배열로 변환한다.
+
+    시작 시각과 종료 시각을 포함한 이상 구간은 True, 나머지는 False로 표시한다.
+    """
     t = pd.to_datetime(times, utc=True)
     mask = np.zeros(len(t), dtype=bool)
     if not labels or not len(t):
@@ -61,14 +64,3 @@ def anomaly_mask_for_times(
         end = pd.to_datetime(item.get("end") or item["start"], utc=True)
         mask |= (t >= start) & (t <= end)
     return mask
-
-
-def human_anomaly_mask(
-    df: pd.DataFrame,
-    labels: list[dict[str, Any]] | None,
-) -> np.ndarray:
-    """전문가 point/range label이 각 sample을 덮는지 boolean mask로 변환한다."""
-    return anomaly_mask_for_times(
-        pd.to_datetime(df["time"], utc=True),
-        labels,
-    )

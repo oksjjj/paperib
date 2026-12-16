@@ -33,6 +33,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from core.features import PAPER_PLMNS, metric_columns
+from core.labels import anomaly_mask_for_times
 
 from core.data import load_plmn as core_load_plmn
 from core.cache import (
@@ -628,22 +629,6 @@ def _as_float(v: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return x if x == x else None  # NaN이면 None으로 변환
-
-
-def human_anomaly_mask(
-    df: pd.DataFrame,
-    labels: list[dict[str, Any]] | None,
-) -> np.ndarray:
-    """전문가 point/range label이 각 sample 시간을 덮는지 계산해 boolean mask로 반환한다."""
-    mask = np.zeros(len(df), dtype=bool)
-    if not labels or not len(df):
-        return mask
-    times = pd.to_datetime(df["time"], utc=True)
-    for item in labels:
-        start = pd.to_datetime(item["start"], utc=True)
-        end = pd.to_datetime(item.get("end") or item["start"], utc=True)
-        mask |= (times >= start) & (times <= end)
-    return mask
 
 
 def _eval_region_mask(
@@ -1383,7 +1368,7 @@ def enrich_predictions_for_ui(
     # oracle threshold는 분석용으로 VALID에서만 찾고 TEST에서는 절대 다시 맞추지 않는다.
     region_valid = _eval_region_mask(df, doc, metrics_split="valid")
     region = _eval_region_mask(df, doc, metrics_split=split_choice)
-    y_full = human_anomaly_mask(df, human_labels)
+    y_full = anomaly_mask_for_times(df["time"], human_labels)
     if ANOMALY_SCORE_KEY in df.columns and region.any():
         score = df[ANOMALY_SCORE_KEY].to_numpy(dtype=np.float64)
         score_e = np.where(region, score, np.nan)

@@ -12,7 +12,7 @@ import torch
 
 from core.data import prepare_unlabeled_base
 from core.features import SAMPLE_MINUTES, PAPER_PLMNS
-from core.labels import human_anomaly_mask, load_labels
+from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import mask_to_labels, metric_payload
 from models.config import AEConfig
@@ -105,7 +105,7 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
 
     # 전문가 라벨은 두 모델 학습과 모든 score 산출이 끝난 뒤에만 읽는다.
     # 개별 branch도 기존 전체 이상 이벤트 GT를 사용한다(유형별 GT 평가는 아님).
-    y = human_anomaly_mask(prep["df"], load_labels(plmn).get("labels")).astype(bool)
+    y = anomaly_mask_for_times(prep["df"]["time"], load_labels(plmn).get("labels")).astype(bool)
     vus_window = resolve_vus_window(y[a:b], None)
     pred_dir = ROOT / "data/predictions"
     pred_dir.mkdir(parents=True, exist_ok=True)

@@ -39,7 +39,7 @@ if str(REPO) not in sys.path:
 
 from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
-from core.labels import human_anomaly_mask, load_labels
+from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import mask_to_labels, metric_payload
 from models.pointae import (
@@ -320,8 +320,8 @@ def run(
     )
     # 중요: 학습과 점수 산출이 완료된 뒤에야 전문가 GT를 읽는다. 아래에서는 성능 평가에만 사용한다.
     label_doc = load_labels(plmn)
-    y_full = human_anomaly_mask(
-        prep["df"],
+    y_full = anomaly_mask_for_times(
+        prep["df"]["time"],
         label_doc.get("labels"),
     ).astype(bool)
     # 점수와 GT가 동일한 시간순 split 및 인덱스를 사용하도록 원본 마스크를 자른다.

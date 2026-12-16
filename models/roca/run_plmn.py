@@ -40,7 +40,7 @@ if str(REPO) not in sys.path:
 
 from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
-from core.labels import human_anomaly_mask, load_labels
+from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid
 from models.pointae import device_for_run, set_seed
 from models.roca.config import RoCAConfig
@@ -290,7 +290,7 @@ def train_and_eval(
     # 모델 학습, score 산출 및 TRAIN threshold 결정이 끝난 뒤 전문가 라벨을 읽는다.
     # 공통 split과 동일한 행 경계로 VALID 정답 mask를 추출한다.
     label_doc = load_labels(plmn)
-    y_full = human_anomaly_mask(prep["df"], label_doc.get("labels")).astype(bool)
+    y_full = anomaly_mask_for_times(prep["df"]["time"], label_doc.get("labels")).astype(bool)
     y_valid = y_full[prep["train_end"]:prep["valid_end"]]
     eval_bundle = evaluate_valid(
         y_valid, valid_scores, thr, vus_window=None, sample_minutes=SAMPLE_MINUTES
