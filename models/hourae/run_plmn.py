@@ -34,7 +34,7 @@ MODEL_DIR = REPO / "models" / "hourae" / "model"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from core.features import SAMPLE_MINUTES
+from core.features import SAMPLE_MINUTES, HOURS_PER_DAY
 from core.data import prepare_unlabeled_base
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
@@ -57,7 +57,7 @@ def hour_summary(
     rows: list[dict[str, Any]] = []
 
     # 하루를 고정 24시간대로 나눈 후 같은 hour에 속한 TRAIN 행만 모아 독립 AE를 학습한다.
-    for hour in range(24):
+    for hour in range(HOURS_PER_DAY):
         art = artifacts[hour]
         rows.append(
             {
@@ -127,7 +127,7 @@ def write_prediction(
         feature_columns=cols, split=split_meta, bundle=bundle,
     )
     payload["timezone"] = cfg.timezone
-    payload["n_hour_models"] = 24
+    payload["n_hour_models"] = HOURS_PER_DAY
     payload["metrics"].update(
         test_held_out=split_name != "test", train_labels_used=False,
         validation_labels_used_for_training=False,
@@ -186,7 +186,7 @@ def run(
     t0 = time.time()
     artifacts: dict[int, DecontaminatedAEArtifacts] = {}
 
-    for hour in range(24):
+    for hour in range(HOURS_PER_DAY):
         # flatnonzero: 조건이 True인 위치의 1차원 인덱스 배열을 반환한다.
         # 예: train_hours가 [0,3,0]이면 hour=0일 때 idx=[0,2].
         idx = np.flatnonzero(prep["train_hours"] == hour)

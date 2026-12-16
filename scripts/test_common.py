@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 
 from core import cache, data, labels, metrics, predictions
-from core.features import local_slot_ids, time_features
+from core.features import SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
+from models.clusterae.context import slot_label
 from models.config import AEConfig, add_ae_arguments, ae_config_values
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
 
@@ -40,6 +41,10 @@ class CommonRegression(unittest.TestCase):
 
     def test_time_and_mask(self):
         times = pd.Series(pd.date_range("2026-01-01", periods=288, freq="5min", tz="UTC"))
+        self.assertEqual(SLOTS_PER_HOUR, 12)
+        self.assertEqual(SLOTS_PER_DAY, 288)
+        self.assertEqual(slot_label(0), "00:00")
+        self.assertEqual(slot_label(SLOTS_PER_DAY - 1), "23:55")
         slots = local_slot_ids(times)
         np.testing.assert_array_equal(slots, np.arange(288))
         angle = 2 * np.pi * np.arange(288) / 288
@@ -194,6 +199,33 @@ class CommonRegression(unittest.TestCase):
                         resolve.assert_not_called()
                     else:
                         resolve.assert_called_once()
+
+    def test_vus_requires_valid_normal_and_anomaly_scores(self):
+        stub = ModuleType("vus.metrics")
+        stub.get_metrics = Mock(return_value={
+            "VUS_PR": .8, "AUC_PR": .7, "R_AUC_PR": .75, "VUS_ROC": .9,
+        })
+        with patch.dict("sys.modules", {"vus": ModuleType("vus"), "vus.metrics": stub}):
+            # 유효한 정상/이상 point가 모두 있으면 8개 미만이어도 평가를 시도한다.
+            result = metrics.vus_pr([0, 1, 0], [0.1, 0.9, 0.2], sliding_window=1)
+            self.assertEqual(result["vus_pr"], .8)
+            stub.get_metrics.assert_called_once()
+            stub.get_metrics.reset_mock()
+
+            # 유효 score가 없거나, 유효 score의 GT가 한 유형으로만 구성된 경우는 미정의다.
+            for y, scores in (
+                ([], []),
+                ([0, 0], [0.1, 0.2]),
+                ([1, 1], [0.8, 0.9]),
+                ([0, 1], [np.nan, 0.9]),
+                ([0, 1], [0.1, np.inf]),
+            ):
+                with self.subTest(y=y, scores=scores):
+                    result = metrics.vus_pr(y, scores, sliding_window=1)
+                    for key in ("vus_pr", "auc_pr", "r_auc_pr", "vus_roc"):
+                        self.assertIsNone(result[key])
+                    self.assertEqual(result["vus_window"], 1)
+            stub.get_metrics.assert_not_called()
 
     def test_prediction_and_vus_reuse(self):
         times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))

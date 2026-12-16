@@ -5,6 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 import argparse
 
+# 기존 실험에서 사용하던 최소 학습 샘플 수와 clean TRAIN 유지 비율.
+MIN_AE_TRAIN_POINTS = 20
+MIN_CLEAN_TRAIN_FRACTION = 0.5
+# Stage-1과 Final AE가 다른 seed로 초기화되도록 분리한다.
+FINAL_AE_SEED_OFFSET = 1000
+# score 표준화·분포 추정에서 표준편차가 0에 가까워지는 것을 방지한다.
+MIN_SCORE_STD = 1e-12
+
 
 # @dataclass: 필드를 선언하면 __init__/비교 등을 자동 생성해 주는 데코레이터.
 #   예: AEConfig(timezone="UTC") 처럼 인자로 넘기며 설정 객체를 만들 수 있다.
@@ -45,8 +53,9 @@ def ae_config_values(config) -> dict:
 
 
 def validate_ae_arguments(parser: argparse.ArgumentParser, config, *, full: bool = True) -> None:
-    if not 0 < config.stage1_remove_pct < 50:
-        parser.error("--stage1_remove_pct는 (0, 50) 사이여야 합니다")
+    max_remove_pct = 100 * (1 - MIN_CLEAN_TRAIN_FRACTION)
+    if not 0 < config.stage1_remove_pct < max_remove_pct:
+        parser.error(f"--stage1_remove_pct는 (0, {max_remove_pct:g}) 사이여야 합니다")
     if config.threshold_sigma <= 0:
         parser.error("--threshold_sigma는 0보다 커야 합니다")
     if not full:

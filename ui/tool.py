@@ -47,6 +47,18 @@ from core.cache import (
     load_ranking as core_load_ranking,
 )
 
+# UI 표시용 샘플 수 제한 및 관측 간격에 따른 score 정렬 허용 오차.
+MAX_PLOT_POINTS = 1500
+MIN_CONTEXT_PLOT_POINTS = 200
+SCORE_ALIGNMENT_TOLERANCE_NS = pd.Timedelta(minutes=SAMPLE_MINUTES).value
+MAX_DETAILED_OVERLAY_EDGES = 16
+MAX_LABEL_SUMMARY_METRICS = 4
+MAX_LABEL_SUMMARY_NOTE_CHARS = 40
+# 이전 RoCA 결과의 log 변환에서 log(0)을 방지하는 UI 호환용 하한.
+LEGACY_ENERGY_LOG_FLOOR = 1e-15
+# 모델 목록에 표시하는 순서. 여기에 없는 모델은 마지막에 표시한다.
+MODEL_FAMILY_ORDER = ("cluster", "hour", "time", "roca")
+
 KST = ZoneInfo("Asia/Seoul")
 # 화면에 표시할 날짜는 Asia/Seoul 기준의 한국식 형식을 사용한다.
 KST_FMT = "%Y년 %m월 %d일 %H:%M"
@@ -556,10 +568,9 @@ def list_prediction_sources(plmn: str) -> list[dict[str, str]]:
         cols = doc.get("feature_columns") or []
         display_name = {"cluster_ae": "ClusterAE", "hour_ae": "HourAE", "time_ae": "TimeAE", "roca": "RoCA", "dual_temporal_ae": "DualAE-Temporal", "dual_point_ae": "DualAE-Point", "dual_ae": "DualAE-Combined"}.get(model, model)
         label = f"{display_name} · {run} ({len(cols)}차원, {n_seg}구간)"
-        family = 0 if model.lower().startswith("cluster") else (
-            1 if model.lower().startswith("hour") else (
-                2 if model.lower().startswith("time") else (3 if model.lower().startswith("roca") else 9)
-            )
+        family = next(
+            (i for i, prefix in enumerate(MODEL_FAMILY_ORDER) if model.lower().startswith(prefix)),
+            len(MODEL_FAMILY_ORDER),
         )
         options.append(
             {
@@ -1528,14 +1539,13 @@ def _migrate_anomalytransformer_score_scale(doc: dict[str, Any]) -> None:
             energies.append(float("nan"))
         else:
             energies.append(max(-float(v), 0.0))
-    eps = 1e-15
-    thr_c = max(energy_thr, eps)
+    thr_c = max(energy_thr, LEGACY_ENERGY_LOG_FLOOR)
     new_scores: list[float | None] = []
     for e in energies:
         if e != e:  # NaN
             new_scores.append(None)
         else:
-            new_scores.append(float(np.log10(thr_c) - np.log10(max(e, eps))))
+            new_scores.append(float(np.log10(thr_c) - np.log10(max(e, LEGACY_ENERGY_LOG_FLOOR))))
     ss = dict(ss)
     ss["scores"] = new_scores
     ss["threshold"] = 0.0
@@ -1624,7 +1634,7 @@ def align_scores_to_df(
     score_ns = index["ns"]
     scores = index["scores"]
     pos = np.searchsorted(score_ns, sample_ns)
-    tol = np.int64(5 * 60 * 1_000_000_000)
+    tol = SCORE_ALIGNMENT_TOLERANCE_NS
     # 가장 가까운 시점을 찾을 때 삽입 위치의 바로 앞/뒤 두 후보만 비교하면 된다.
     left = np.clip(pos - 1, 0, len(score_ns) - 1)
     right = np.clip(pos, 0, len(score_ns) - 1)
@@ -1655,7 +1665,7 @@ def anomaly_score_at_time(
     score_ns = index["ns"]
     scores = index["scores"]
     p = int(np.searchsorted(score_ns, sn))
-    tol = 5 * 60 * 1_000_000_000
+    tol = SCORE_ALIGNMENT_TOLERANCE_NS
     best = None
     best_dt = None
     for cand in (p - 1, p):
@@ -1986,8 +1996,8 @@ def label_reason_summary(item: dict[str, Any]) -> str:
         if c == "fail_surge":
             mets = [str(m) for m in (item.get("fail_metrics") or []) if m]
             if mets:
-                shown = ", ".join(mets[:4])
-                if len(mets) > 4:
+                shown = ", ".join(mets[:MAX_LABEL_SUMMARY_METRICS])
+                if len(mets) > MAX_LABEL_SUMMARY_METRICS:
                     shown += "…"
                 parts.append(f"실패 폭증({shown})")
             else:
@@ -1997,7 +2007,7 @@ def label_reason_summary(item: dict[str, Any]) -> str:
     note = (item.get("note") or "").strip()
     text = " · ".join(parts)
     if note:
-        text = f"{text} · {note[:40]}{'…' if len(note) > 40 else ''}"
+        text = f"{text} · {note[:MAX_LABEL_SUMMARY_NOTE_CHARS]}{'…' if len(note) > MAX_LABEL_SUMMARY_NOTE_CHARS else ''}"
     return text
 
 
@@ -2624,7 +2634,7 @@ def window_indices(
     """확대 구간은 고해상도로 유지하고 필요하면 바깥쪽은 거칠게 줄인 인덱스를 만든다."""
     if pos is None:
         return minmax_indices(values, max_points)
-    ctx_points = max(200, int(max_points * context_ratio))
+    ctx_points = max(MIN_CONTEXT_PLOT_POINTS, int(max_points * context_ratio))
     return np.union1d(
         minmax_indices(values, ctx_points),
         pos[minmax_indices(values[pos], max_points)],
@@ -2636,7 +2646,7 @@ def plot_series_window(
     cols: list[str],
     start: pd.Timestamp | None = None,
     end: pd.Timestamp | None = None,
-    max_points: int = 1500,
+    max_points: int = MAX_PLOT_POINTS,
     *,
     include_context: bool = False,
     pad_ratio: float = 0.35,
@@ -2936,7 +2946,7 @@ def build_figure(
     filter_data: bool = False,
     hover_values: bool = False,
     width: int | None = None,
-    max_points: int = 1500,
+    max_points: int = MAX_PLOT_POINTS,
     show_labels: bool = True,
     color_metrics: list[str] | None = None,
     highlight_id: str | None = None,
@@ -3228,7 +3238,7 @@ def build_figure(
         )
         # prediction이 많을 때 모든 시작/끝 선을 그리면 Plotly가 느려지므로 선택된 구간 위주로 edge를 그린다.
         # 특히 수백 개 segment가 생기는 경우 edge shape 수를 제한해야 UI가 멈추지 않는다.
-        draw_all_edges = len(overlay_items) <= 16
+        draw_all_edges = len(overlay_items) <= MAX_DETAILED_OVERLAY_EDGES
         for item in overlay_items:
             is_hi = bool(hid_pred and str(item.get("id") or "") == hid_pred)
             add_model_indicator(

@@ -41,18 +41,29 @@ from models.pointae import build_point_autoencoder_from_state, reconstruction_ms
 
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 
-from core.features import SAMPLE_MINUTES, PAPER_PLMNS, local_slot_ids
+from core.features import SAMPLE_MINUTES, PAPER_PLMNS, SLOTS_PER_DAY, local_slot_ids
+from models.config import MIN_SCORE_STD
 from models.clusterae.context import context_ids_from_slots, slot_label
 from models.clusterae.config import ClusterAEConfig
+
+# 점수 분포를 추정할 때 사용하는 기존 경험적 최소 샘플 수.
+MIN_THRESHOLD_TRAIN_SCORES = 8
+# 정규분포에서 MAD를 표준편차와 같은 척도로 변환하는 계수.
+MAD_NORMAL_SCALE = 1.4826
+# POT는 중앙값보다 높은 tail을 사용한다. 적합에 필요한 최소 초과 데이터 수는 경험적 기준이다.
+POT_MIN_TAIL_QUANTILE = 0.5
+MIN_POT_EXCEEDANCES = 5
+# GPD 역누적분포 함수에 확률 1을 전달해 무한대가 되는 것을 방지한다.
+POT_CDF_EPSILON = 1e-12
 
 
 
 def _slot_map(segmentation: dict[str, Any]) -> np.ndarray:
     mapping = segmentation.get("slot_to_context") or {}
-    if len(mapping) != 288:
-        raise ValueError("체크포인트 segmentation.slot_to_context는 슬롯 288개여야 합니다")
+    if len(mapping) != SLOTS_PER_DAY:
+        raise ValueError(f"체크포인트 segmentation.slot_to_context는 슬롯 {SLOTS_PER_DAY}개여야 합니다")
     return np.asarray(
-        [int(mapping[slot_label(i)]) for i in range(288)],
+        [int(mapping[slot_label(i)]) for i in range(SLOTS_PER_DAY)],
         dtype=np.int16,
     )
 
@@ -75,7 +86,7 @@ def _clean_train_scores(
                 break
             scores = np.asarray(item["final_clean_scores"], dtype=np.float64)
             scores = scores[np.isfinite(scores)]
-            if scores.size < 8:
+            if scores.size < MIN_THRESHOLD_TRAIN_SCORES:
                 break
             stored[int(key)] = scores
         if len(stored) == len(contexts):
@@ -124,7 +135,7 @@ def _clean_train_scores(
             device=torch.device("cpu"),
         )
         clean = stage1_scores <= float(item["stage1_threshold_mse"])
-        if int(clean.sum()) < 8:
+        if int(clean.sum()) < MIN_THRESHOLD_TRAIN_SCORES:
             raise ValueError(f"{plmn} context {cid}: 정상 학습 샘플이 너무 적습니다")
 
         final_model = build_point_autoencoder_from_state(
@@ -143,7 +154,7 @@ def _clean_train_scores(
         )
         scores = np.asarray(scores, dtype=np.float64)
         scores = scores[np.isfinite(scores)]
-        if scores.size < 8:
+        if scores.size < MIN_THRESHOLD_TRAIN_SCORES:
             raise ValueError(f"{plmn} context {cid}: 유한한 정상 학습 점수가 없습니다")
         out[cid] = scores
 
@@ -153,11 +164,11 @@ def _clean_train_scores(
 def _mad_threshold(scores: np.ndarray, k: float) -> float:
     med = float(np.median(scores))
     mad = float(np.median(np.abs(scores - med)))
-    robust_sigma = 1.4826 * mad
-    if not np.isfinite(robust_sigma) or robust_sigma < 1e-12:
+    robust_sigma = MAD_NORMAL_SCALE * mad
+    if not np.isfinite(robust_sigma) or robust_sigma < MIN_SCORE_STD:
         robust_sigma = float(np.std(scores, ddof=0))
-    if not np.isfinite(robust_sigma) or robust_sigma < 1e-12:
-        robust_sigma = 1e-12
+    if not np.isfinite(robust_sigma) or robust_sigma < MIN_SCORE_STD:
+        robust_sigma = MIN_SCORE_STD
     return float(med + float(k) * robust_sigma)
 
 
@@ -171,7 +182,7 @@ def _pot_threshold(
     s = np.asarray(scores, dtype=np.float64)
     s = s[np.isfinite(s)]
     n = int(s.size)
-    if n < 8:
+    if n < MIN_THRESHOLD_TRAIN_SCORES:
         raise ValueError("POT용 학습 점수가 너무 적습니다")
 
     u = float(np.quantile(s, u_quantile))
@@ -201,7 +212,7 @@ def _pot_threshold(
         if not np.isfinite(shape) or not np.isfinite(scale) or scale <= 0:
             raise ValueError("GPD 적합이 유효하지 않습니다")
         conditional_cdf = 1.0 - float(alpha / p_u)
-        conditional_cdf = float(np.clip(conditional_cdf, 0.0, 1.0 - 1e-12))
+        conditional_cdf = float(np.clip(conditional_cdf, 0.0, 1.0 - POT_CDF_EPSILON))
         y = float(
             genpareto.ppf(
                 conditional_cdf,
@@ -280,8 +291,8 @@ def _thresholds_for_method(
         if kind == "sigma":
             mu = float(np.mean(scores))
             sd = float(np.std(scores, ddof=0))
-            if not np.isfinite(sd) or sd < 1e-12:
-                sd = 1e-12
+            if not np.isfinite(sd) or sd < MIN_SCORE_STD:
+                sd = MIN_SCORE_STD
             thr = float(mu + float(spec["k"]) * sd)
             meta = {"mean": mu, "std": sd}
         elif kind == "quantile":
@@ -450,10 +461,10 @@ def main() -> None:
     for a in args.pot_alpha:
         if not 0.0 < a < 1.0:
             p.error("--pot_alpha 값은 (0,1) 범위여야 합니다")
-    if not 0.5 < args.pot_u_quantile < 1.0:
-        p.error("--pot_u_quantile은 (0.5,1) 범위여야 합니다")
-    if args.pot_min_exceedances < 5:
-        p.error("--pot_min_exceedances는 5 이상이어야 합니다")
+    if not POT_MIN_TAIL_QUANTILE < args.pot_u_quantile < 1.0:
+        p.error(f"--pot_u_quantile은 ({POT_MIN_TAIL_QUANTILE},1) 범위여야 합니다")
+    if args.pot_min_exceedances < MIN_POT_EXCEEDANCES:
+        p.error(f"--pot_min_exceedances는 {MIN_POT_EXCEEDANCES} 이상이어야 합니다")
 
     plmns = PAPER_PLMNS if args.all else [str(args.plmn)]
     rows: list[dict[str, Any]] = []

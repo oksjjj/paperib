@@ -17,9 +17,12 @@ from hashlib import sha256
 import numpy as np
 from sklearn.metrics import average_precision_score
 
-from core.features import SAMPLE_MINUTES
+from core.features import SAMPLE_MINUTES, MINUTES_PER_DAY
 from core.data import require_equal_lengths
 from core.predictions import segments
+
+# 관측 기간이 0이어도 FA/day 계산에서 0으로 나누지 않기 위한 하한(일).
+MIN_OBSERVATION_DAYS = 1e-12
 
 
 def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
@@ -127,7 +130,7 @@ def _false_alarm_metrics(n, event, sample_minutes):
     # GT와 겹치지 않은 예측 event만 false alarm으로 센다.
     fa = event["n_pred_events"] - event["n_hit_pred"]
     # n point의 관측 시간을 분에서 일로 환산한다. 분모가 0이 되지 않도록 하한을 둔다.
-    days = max(n * sample_minutes / (60.0 * 24.0), 1e-12)
+    days = max(n * sample_minutes / MINUTES_PER_DAY, MIN_OBSERVATION_DAYS)
     return {
         "n_false_alarm_events": int(fa),
         "observation_days": float(days),
@@ -340,14 +343,15 @@ def vus_pr(
     y = np.asarray(y_true, dtype=np.float64).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = require_equal_lengths(y_true=y, scores=s)
-    from vus.metrics import get_metrics
     ok = np.isfinite(s)
     # 이미 결정된 window는 그대로 사용하고, 값이 없을 때만 GT 길이로 결정한다.
     vus_window = int(sliding_window or 0)
     if vus_window <= 0:
         vus_window = resolve_vus_window(y)
-    # 유효 score가 너무 적거나 해당 위치에 GT 이상이 없으면 VUS를 미정의로 처리한다.
-    if ok.sum() < 8 or int(y[ok].sum()) == 0:
+    # 유효 score가 있는 시점에 정상과 이상이 모두 있어야 두 유형을 비교할 수 있다.
+    # 한 유형만 있거나 유효 score가 없으면 VUS 계열 지표는 미정의로 처리한다.
+    valid_labels = y[ok]
+    if not np.any(valid_labels == 0) or not np.any(valid_labels == 1):
         return {
             "vus_pr": None,
             "auc_pr": None,
@@ -355,6 +359,8 @@ def vus_pr(
             "vus_roc": None,
             "vus_window": vus_window,
         }
+    from vus.metrics import get_metrics
+
     # VUS는 GT와 score의 시간축이 유지되어야 하므로 비유한 score를 삭제하지 않는다.
     # 최초 유효 score 이전은 첫 유효값으로, 이후 NaN/±inf는 직전 유효값으로 채운다.
     s2 = s.copy()

@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import json
 import webbrowser
 from threading import Timer
 from typing import Any
@@ -34,7 +35,7 @@ if REPO not in sys.path:
     sys.path.insert(0, REPO)
 os.chdir(ROOT)
 
-from core.features import PAPER_PLMNS, metric_columns  # noqa: E402
+from core.features import PAPER_PLMNS, metric_columns, SAMPLE_MINUTES  # noqa: E402
 
 from ui.data_view import (  # noqa: E402
     chrono_split_bounds,
@@ -49,6 +50,7 @@ from ui.data_view import (  # noqa: E402
 )
 from ui.plotting import (  # noqa: E402
     FIGURE_HEIGHT,
+    MAX_PLOT_POINTS,
     build_figure,
     clamp_time_range,
     data_time_bounds,
@@ -91,7 +93,33 @@ from ui.ui_predictions import (  # noqa: E402
     score_hover_arrays,
 )
 
-MAX_POINTS = 1500
+# 그래프 표시·선택 정책. 값은 기존 UI 동작을 그대로 유지한다.
+MIN_FULL_VIEW_POINTS = 500
+MIN_X_VIEW_WIDTH = pd.Timedelta(minutes=30)
+X_ZOOM_IN_FACTOR = 0.7
+Y_ZOOM_IN_FACTOR = 0.7
+POINT_FOCUS_ZOOM_STEPS = 9
+RANGE_FOCUS_ZOOM_STEPS = 7
+EDGE_MIN_TOLERANCE_SECONDS = 15 * 60.0
+EDGE_VIEW_FRACTION = 0.012
+EDGE_FALLBACK_TOLERANCE_SECONDS = 150.0
+POINT_HIT_TOLERANCE_SECONDS = 45 * 60.0
+STICKY_CURSOR_VIEW_FRACTION = 0.03
+DUPLICATE_CLICK_TIME_TOLERANCE_SECONDS = 0.1
+DUPLICATE_CLICK_GUARD_SECONDS = 0.35
+ZOOM_CHANGE_WIDTH_RATIO = 0.98
+BROWSER_VIEW_WIDTH_RATIO = 0.95
+MIN_TIME_SPAN_SECONDS = 1e-6
+MIN_AXIS_SPAN = 1e-9
+AXIS_RANGE_REL_TOLERANCE = 1e-3
+
+# 브라우저 JS도 Python과 동일한 관측 간격 및 선택 허용 오차를 사용한다.
+UI_TIME_POLICY = {
+    "sampleIntervalMs": int(pd.Timedelta(minutes=SAMPLE_MINUTES).total_seconds() * 1000),
+    "edgeMinMs": int(EDGE_MIN_TOLERANCE_SECONDS * 1000),
+    "edgeViewFraction": EDGE_VIEW_FRACTION,
+    "stickyCursorViewFraction": STICKY_CURSOR_VIEW_FRACTION,
+}
 HOST = "127.0.0.1"
 PORT = 8050
 
@@ -947,9 +975,9 @@ def _interval_hit_at_time(
     zoom_end = state.get("zoom_end")
     if zoom_start is not None and zoom_end is not None:
         win_sec = max((zoom_end - zoom_start).total_seconds(), 1.0)
-        edge_tol = max(15 * 60.0, win_sec * 0.012)
+        edge_tol = max(EDGE_MIN_TOLERANCE_SECONDS, win_sec * EDGE_VIEW_FRACTION)
     else:
-        edge_tol = 150.0
+        edge_tol = EDGE_FALLBACK_TOLERANCE_SECONDS
     if point_tol_seconds is not None:
         edge_tol = max(edge_tol, float(point_tol_seconds))
 
@@ -1056,14 +1084,14 @@ def _zoom_to_label_item(item: dict) -> None:
     # point label 선택 시 고정 폭으로 확대하되 이전보다 줌아웃 두 단계만큼 더 넓게 본다.
     # 즉 기본 폭에 (1/0.7)^9 배를 적용한다.
     # range label은 최소 30분 폭으로 label에 맞춘 뒤 (1/0.7)^7 배만큼 여유를 둔다.
-    fixed_point = pd.Timedelta(minutes=30) * ((1.0 / 0.7) ** 9)
+    fixed_point = MIN_X_VIEW_WIDTH * ((1.0 / X_ZOOM_IN_FACTOR) ** POINT_FOCUS_ZOOM_STEPS)
     if is_point:
         mid = start_ts
         wide = fixed_point
     elif end_ts > start_ts:
         mid = start_ts + (end_ts - start_ts) / 2
-        tight = max(end_ts - start_ts, pd.Timedelta(minutes=30))
-        wide = tight * ((1.0 / 0.7) ** 7)
+        tight = max(end_ts - start_ts, MIN_X_VIEW_WIDTH)
+        wide = tight * ((1.0 / X_ZOOM_IN_FACTOR) ** RANGE_FOCUS_ZOOM_STEPS)
     else:
         mid = start_ts
         wide = fixed_point
@@ -1087,14 +1115,14 @@ def _zoom_to_model_pred_item(item: dict) -> None:
     end_ts = parse_time(item["end"])
     kind = (item.get("kind") or "point").lower()
     is_point = kind == "point" or start_ts == end_ts
-    fixed_point = pd.Timedelta(minutes=30) * ((1.0 / 0.7) ** 9)
+    fixed_point = MIN_X_VIEW_WIDTH * ((1.0 / X_ZOOM_IN_FACTOR) ** POINT_FOCUS_ZOOM_STEPS)
     if is_point:
         mid = start_ts
         wide = fixed_point
     elif end_ts > start_ts:
         mid = start_ts + (end_ts - start_ts) / 2
-        tight = max(end_ts - start_ts, pd.Timedelta(minutes=30))
-        wide = tight * ((1.0 / 0.7) ** 7)
+        tight = max(end_ts - start_ts, MIN_X_VIEW_WIDTH)
+        wide = tight * ((1.0 / X_ZOOM_IN_FACTOR) ** RANGE_FOCUS_ZOOM_STEPS)
     else:
         mid = start_ts
         wide = fixed_point
@@ -1330,7 +1358,7 @@ def _build_graph(
         hover_values=want_hover,
         max_metrics=-1,
         # 전체 보기는 point를 줄여 사업자 전환·첫 화면 응답을 빠르게 한다.
-        max_points=(max(500, MAX_POINTS // 2) if state.get("x_full_view") else MAX_POINTS),
+        max_points=(max(MIN_FULL_VIEW_POINTS, MAX_PLOT_POINTS // 2) if state.get("x_full_view") else MAX_PLOT_POINTS),
         show_labels=True,
         highlight_id=state.get("highlight_id"),
         predictions=_predictions_for_display(),
@@ -2132,7 +2160,7 @@ def _scale_x(factor: float, *, y_auto: bool = True) -> bool:
         return False
     # 지나치게 확대되어 sample이 1~2개만 보이지 않도록 최소 표시 point 수를 보장한다.
     tmin, tmax = data_time_bounds(state["df"])
-    min_half = pd.Timedelta(minutes=15)
+    min_half = MIN_X_VIEW_WIDTH / 2
     if half < min_half and factor < 1:
         half = min_half
     new_start, new_end = _clamp_zoom(mid - half, mid + half)
@@ -2177,7 +2205,7 @@ def _scale_x_from_left(factor: float, *, y_auto: bool = True) -> bool:
     if width <= pd.Timedelta(0) or factor >= 1:
         return False
     new_width = width * factor
-    min_width = pd.Timedelta(minutes=30)
+    min_width = MIN_X_VIEW_WIDTH
     if new_width < min_width:
         new_width = min_width
     if new_width >= width:
@@ -2211,7 +2239,7 @@ def _same_time_window(
     a0, a1 = a
     b0, b1 = b
     try:
-        span = max(abs((a1 - a0).total_seconds()), abs((b1 - b0).total_seconds()), 1e-6)
+        span = max(abs((a1 - a0).total_seconds()), abs((b1 - b0).total_seconds()), MIN_TIME_SPAN_SECONDS)
         return (
             abs((a0 - b0).total_seconds()) / span < tol_ratio
             and abs((a1 - b1).total_seconds()) / span < tol_ratio
@@ -2454,7 +2482,7 @@ def _apply_axes_from_relayout(
         _note_x_window_changed()
         # drag/box zoom으로 선택한 label이 화면 밖으로 나가면 highlight 선택을 해제한다.
         new_w = (incoming[1] - incoming[0]).total_seconds()
-        if prev_w is not None and new_w < prev_w * 0.98:
+        if prev_w is not None and new_w < prev_w * ZOOM_CHANGE_WIDTH_RATIO:
             _clear_highlight_if_offscreen()
         return True
 
@@ -2520,9 +2548,9 @@ def _adopt_browser_x_if_tighter(view_range) -> bool:
     else:
         server = (s0, s1)
     browser_w = (browser[1] - browser[0]).total_seconds()
-    server_w = max((server[1] - server[0]).total_seconds(), 1e-6)
+    server_w = max((server[1] - server[0]).total_seconds(), MIN_TIME_SPAN_SECONDS)
     # 브라우저가 서버보다 명확히 더 좁은 구간을 보여주면 실제 사용자 zoom으로 보고 브라우저 상태를 신뢰한다.
-    if browser_w >= server_w * 0.95:
+    if browser_w >= server_w * BROWSER_VIEW_WIDTH_RATIO:
         return False
     if _same_time_window(browser, server):
         return False
@@ -2532,8 +2560,8 @@ def _adopt_browser_x_if_tighter(view_range) -> bool:
 
 
 def _same_range(a: tuple[float, float], b: tuple[float, float]) -> bool:
-    span = max(abs(a[1] - a[0]), 1e-9)
-    return abs(a[0] - b[0]) / span < 1e-3 and abs(a[1] - b[1]) / span < 1e-3
+    span = max(abs(a[1] - a[0]), MIN_AXIS_SPAN)
+    return abs(a[0] - b[0]) / span < AXIS_RANGE_REL_TOLERANCE and abs(a[1] - b[1]) / span < AXIS_RANGE_REL_TOLERANCE
 
 
 def _do_load(plmn: str, click_mode: str):
@@ -4505,8 +4533,8 @@ def _main_body(
         # shape-click과 clickData가 같은 sample에서 중복 발생한 경우에만 두 번째 echo를 버린다.
         if (
             last_ts is not None
-            and abs((ts - last_ts).total_seconds()) < 0.1
-            and now - last_at < 0.35
+            and abs((ts - last_ts).total_seconds()) < DUPLICATE_CLICK_TIME_TOLERANCE_SECONDS
+            and now - last_at < DUPLICATE_CLICK_GUARD_SECONDS
         ):
             return (no_update,) * 7
         state["_last_click"] = (ts, now)
@@ -4527,7 +4555,7 @@ def _main_body(
             return (no_update,) * 7
         hit = _label_at_time(
             ts,
-            point_tol_seconds=45 * 60.0,
+            point_tol_seconds=POINT_HIT_TOLERANCE_SECONDS,
         )
         if hit is not None:
             return _select_or_toggle_label_hit(hit, click_mode)
@@ -4566,8 +4594,8 @@ def _main_body(
         # shape-click과 clickData가 같은 sample에서 중복 발생한 경우에만 두 번째 echo를 버린다.
         if (
             last_ts is not None
-            and abs((ts - last_ts).total_seconds()) < 0.1
-            and now - last_at < 0.35
+            and abs((ts - last_ts).total_seconds()) < DUPLICATE_CLICK_TIME_TOLERANCE_SECONDS
+            and now - last_at < DUPLICATE_CLICK_GUARD_SECONDS
         ):
             return (no_update,) * 7
         state["_last_click"] = (ts, now)
@@ -4816,7 +4844,7 @@ def _axis_nav(
             return no_update
         return _make_axis_cmd("", touch_y=not pan_keep_y, rebuild_ms=80)
     if prop == "btn-y-in.n_clicks":
-        if not _scale_y(0.7):
+        if not _scale_y(Y_ZOOM_IN_FACTOR):
             return no_update
         return _make_axis_cmd("세로축 확대", apply_x=False, rebuild_ms=-1)
     if prop == "btn-y-out.n_clicks":
@@ -4900,15 +4928,15 @@ def _zoom_x_hard(gesture, click_mode):
         _force_adopt_browser_x(live)
 
     if action == "in":
-        if not _scale_x(0.7, y_auto=not pan_keep_y):
+        if not _scale_x(X_ZOOM_IN_FACTOR, y_auto=not pan_keep_y):
             return no_update, no_update
         status = "시간축 줌인"
     elif action == "in_left":
-        if not _scale_x_from_left(0.7, y_auto=not pan_keep_y):
+        if not _scale_x_from_left(X_ZOOM_IN_FACTOR, y_auto=not pan_keep_y):
             return no_update, no_update
         status = "시간축 줌인(왼쪽 고정)"
     elif action == "out":
-        if not _scale_x(1.0 / 0.7, y_auto=not pan_keep_y):
+        if not _scale_x(1.0 / X_ZOOM_IN_FACTOR, y_auto=not pan_keep_y):
             return no_update, no_update
         status = "시간축 줌아웃"
     else:
@@ -5525,6 +5553,7 @@ app.clientside_callback(
 app.clientside_callback(
     """
     function(figure) {
+        var timePolicy = __UI_TIME_POLICY__;
         if (!document.getElementById('edit-range-pointer-style')) {
             var style = document.createElement('style');
             style.id = 'edit-range-pointer-style';
@@ -5671,7 +5700,7 @@ app.clientside_callback(
                     // 주의: JavaScript에서는 isFinite(null)이 true이므로 null은 반드시 별도로 검사한다.
                     if (snapped == null || !(typeof snapped === 'number' && isFinite(snapped))) {
                         // sample 목록이 없으면 5분 cadence 기준으로 시간을 반올림해 맞춘다.
-                        var step = 5 * 60 * 1000;
+                        var step = timePolicy.sampleIntervalMs;
                         snapped = Math.round(ms / step) * step;
                     }
                     return (typeof snapped === 'number' && isFinite(snapped))
@@ -6240,7 +6269,7 @@ app.clientside_callback(
                     }
                     if (snapped == null || !(typeof snapped === 'number' && isFinite(snapped))) {
                         // 데이터 cadence에 맞춰 항상 5분 단위 시각으로 snap한다.
-                        var step = 5 * 60 * 1000;
+                        var step = timePolicy.sampleIntervalMs;
                         snapped = Math.round(ms / step) * step;
                     }
                     return formatPlotNaive(snapped);
@@ -6600,7 +6629,7 @@ app.clientside_callback(
                 var r0 = xa && xa.range ? window.__labelXToMs(xa.range[0]) : NaN;
                 var r1 = xa && xa.range ? window.__labelXToMs(xa.range[1]) : NaN;
                 var winMs = (isFinite(r0) && isFinite(r1)) ? Math.abs(r1 - r0) : 86400000;
-                var edgeTol = Math.max(15 * 60 * 1000, winMs * 0.012);
+                var edgeTol = Math.max(timePolicy.edgeMinMs, winMs * timePolicy.edgeViewFraction);
                 var edgeBest = null;
                 var edgeDist = Infinity;
                 var rangeBest = null;
@@ -7270,7 +7299,7 @@ app.clientside_callback(
                     var winMs = (isFinite(r0) && isFinite(r1)) ? Math.abs(r1 - r0) : 86400000;
                     var width = (size && size.w) ? size.w : 800;
                     var pxMs = (winMs / Math.max(width, 1)) * 18;
-                    return Math.max(15 * 60 * 1000, Math.min(pxMs, winMs * 0.03));
+                    return Math.max(timePolicy.edgeMinMs, Math.min(pxMs, winMs * timePolicy.stickyCursorViewFraction));
                 }
 
                 function tipDist(t, ms) {
@@ -7363,11 +7392,11 @@ app.clientside_callback(
                     }
                     var lo = 0, hi = scoreMs.length - 1;
                     if (ms <= scoreMs[0]) {
-                        return (Math.abs(ms - scoreMs[0]) <= 5 * 60 * 1000)
+                        return (Math.abs(ms - scoreMs[0]) <= timePolicy.sampleIntervalMs)
                             ? scoreVals[0] : null;
                     }
                     if (ms >= scoreMs[hi]) {
-                        return (Math.abs(ms - scoreMs[hi]) <= 5 * 60 * 1000)
+                        return (Math.abs(ms - scoreMs[hi]) <= timePolicy.sampleIntervalMs)
                             ? scoreVals[hi] : null;
                     }
                     while (lo <= hi) {
@@ -7379,7 +7408,7 @@ app.clientside_callback(
                     var ib = Math.min(scoreMs.length - 1, lo);
                     var pick = (Math.abs(ms - scoreMs[ia]) <= Math.abs(ms - scoreMs[ib]))
                         ? ia : ib;
-                    if (Math.abs(ms - scoreMs[pick]) > 5 * 60 * 1000) return null;
+                    if (Math.abs(ms - scoreMs[pick]) > timePolicy.sampleIntervalMs) return null;
                     var v = scoreVals[pick];
                     return (typeof v === 'number' && isFinite(v)) ? v : null;
                 }
@@ -7703,7 +7732,7 @@ app.clientside_callback(
                 // sample_ms가 없으면 5분 wall-clock 기준으로 시간을 반올림한다.
                 function snapFiveMinMs(ms) {
                     if (!isFinite(ms)) return NaN;
-                    var step = 5 * 60 * 1000;
+                    var step = timePolicy.sampleIntervalMs;
                     return Math.round(ms / step) * step;
                 }
 
@@ -7713,11 +7742,11 @@ app.clientside_callback(
                     }
                     var lo = 0, hi = scoreMs.length - 1;
                     if (ms <= scoreMs[0]) {
-                        return (Math.abs(ms - scoreMs[0]) <= 5 * 60 * 1000)
+                        return (Math.abs(ms - scoreMs[0]) <= timePolicy.sampleIntervalMs)
                             ? scoreVals[0] : null;
                     }
                     if (ms >= scoreMs[hi]) {
-                        return (Math.abs(ms - scoreMs[hi]) <= 5 * 60 * 1000)
+                        return (Math.abs(ms - scoreMs[hi]) <= timePolicy.sampleIntervalMs)
                             ? scoreVals[hi] : null;
                     }
                     while (lo <= hi) {
@@ -7729,7 +7758,7 @@ app.clientside_callback(
                     var ib = Math.min(scoreMs.length - 1, lo);
                     var a = scoreMs[ia], b = scoreMs[ib];
                     var pick = (Math.abs(ms - a) <= Math.abs(ms - b)) ? ia : ib;
-                    if (Math.abs(ms - scoreMs[pick]) > 5 * 60 * 1000) return null;
+                    if (Math.abs(ms - scoreMs[pick]) > timePolicy.sampleIntervalMs) return null;
                     var v = scoreVals[pick];
                     return (typeof v === 'number' && isFinite(v)) ? v : null;
                 }
@@ -8292,7 +8321,7 @@ app.clientside_callback(
         }, 80);
         return window.dash_clientside.no_update;
     }
-    """,
+    """.replace("__UI_TIME_POLICY__", json.dumps(UI_TIME_POLICY)),
     Output("graph", "className"),
     Input("graph", "figure"),
 )

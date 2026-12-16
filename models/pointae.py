@@ -13,6 +13,7 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from core.features import fit_robust_scaler
+from models.config import MIN_AE_TRAIN_POINTS, MIN_CLEAN_TRAIN_FRACTION, FINAL_AE_SEED_OFFSET, MIN_SCORE_STD
 
 
 class PointAutoEncoder(nn.Module):
@@ -227,7 +228,7 @@ def fit_decontaminated_group(
     device: torch.device,
     group_seed: int,
     group_name: str,
-    min_train_points: int = 20,
+    min_train_points: int = MIN_AE_TRAIN_POINTS,
     time_features: np.ndarray | None = None,
 ) -> DecontaminatedAEArtifacts:
     """한 그룹의 contaminated TRAIN으로 Stage-1 제거 후 fresh Final AE를 학습한다."""
@@ -267,7 +268,7 @@ def fit_decontaminated_group(
     )
     clean_mask = stage1_scores <= stage1_cut
 
-    if int(clean_mask.sum()) < max(min_train_points, int(0.5 * n)):
+    if int(clean_mask.sum()) < max(min_train_points, int(MIN_CLEAN_TRAIN_FRACTION * n)):
         raise RuntimeError(
             f"{group_name}: stage1 이후 남은 포인트가 너무 적습니다 "
             f"({int(clean_mask.sum())}/{n})"
@@ -290,7 +291,7 @@ def fit_decontaminated_group(
     # 그 경우 초기 weight가 Stage-1과 동일하게 재현될 수 있다.
     # 현재 구현은 완전히 독립적인 재초기화를 명확히 하기 위해 다른 seed를 사용한다.
     # 예: cfg.seed=2, hour/context=5이면 Final seed는 1007이다.
-    final_seed = int(cfg.seed) + 1000 + int(group_seed)
+    final_seed = int(cfg.seed) + FINAL_AE_SEED_OFFSET + int(group_seed)
     final_model, final_hist = train_point_autoencoder(
         x2,
         n_features=x_raw.shape[1],
@@ -312,8 +313,8 @@ def fit_decontaminated_group(
     score_std = float(np.std(final_clean_scores, ddof=0))
     # std가 0·NaN·inf이면 이후 (score-mean)/std 나눗셈이 깨지므로
     # 아주 작은 양수(1e-12)로 바닥을 깐다.
-    if not np.isfinite(score_std) or score_std < 1e-12:
-        score_std = 1e-12
+    if not np.isfinite(score_std) or score_std < MIN_SCORE_STD:
+        score_std = MIN_SCORE_STD
 
     return DecontaminatedAEArtifacts(
         stage1_scaler=stage1_scaler,
@@ -382,7 +383,7 @@ def score_grouped_models(
         raw_mse[idx] = mse
         z_scores[idx] = (
             (mse - art.final_score_mean)
-            / max(art.final_score_std, 1e-12)
+            / max(art.final_score_std, MIN_SCORE_STD)
         )
 
     return z_scores, raw_mse

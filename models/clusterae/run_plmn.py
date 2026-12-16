@@ -37,7 +37,7 @@ MODEL_DIR = REPO / "models" / "clusterae" / "model"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from core.features import SAMPLE_MINUTES, local_slot_ids
+from core.features import SAMPLE_MINUTES, SLOTS_PER_DAY, local_slot_ids
 from core.data import prepare_unlabeled_base
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
@@ -100,7 +100,7 @@ def segmentation_payload(
         ],
         "slot_to_context": {
             slot_label(slot): int(slot_to_context[slot])
-            for slot in range(288)
+            for slot in range(SLOTS_PER_DAY)
         },
     }
 
@@ -601,17 +601,18 @@ def run(
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
+    defaults = ClusterAEConfig()
     p.add_argument("--plmn", default="P0480")
 
     p.add_argument(
         "--k",
         type=int,
-        default=0,
+        default=defaults.k,
         help="연속 구간 개수를 고정한다. 0이면 TRAIN만으로 K를 자동 선택한다",
     )
-    p.add_argument("--k_min", type=int, default=2)
-    p.add_argument("--k_max", type=int, default=24)
-    p.add_argument("--min_segment_slots", type=int, default=3)
+    p.add_argument("--k_min", type=int, default=defaults.k_min)
+    p.add_argument("--k_max", type=int, default=defaults.k_max)
+    p.add_argument("--min_segment_slots", type=int, default=defaults.min_segment_slots)
     p.add_argument(
         "--median_only_profile",
         action="store_true",

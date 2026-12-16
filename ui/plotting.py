@@ -2,6 +2,7 @@
 
 from ui.tool import (
     FIGURE_HEIGHT,
+    MAX_PLOT_POINTS,
     build_figure,
     clamp_time_range,
     data_time_bounds,
@@ -12,6 +13,7 @@ from ui.tool import (
 
 __all__ = [
     "FIGURE_HEIGHT",
+    "MAX_PLOT_POINTS",
     "build_figure",
     "clamp_time_range",
     "data_time_bounds",

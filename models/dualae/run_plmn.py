@@ -13,7 +13,7 @@ from core.features import SAMPLE_MINUTES, PAPER_PLMNS, time_features, fit_robust
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import finite_values, prediction_payload, save_prediction
-from models.config import AEConfig, add_ae_arguments, validate_ae_arguments
+from models.config import AEConfig, MIN_AE_TRAIN_POINTS, add_ae_arguments, validate_ae_arguments
 from models.pointae import (
     device_for_run, fit_decontaminated_group,
     score_grouped_models,
@@ -21,11 +21,14 @@ from models.pointae import (
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ("dual_temporal_ae", "dual_point_ae", "dual_ae")
+# 기본 window는 12 point(5분 간격 기준 1시간), 최소 2 point는 시계열 비교에 필요하다.
+DEFAULT_DUALAE_WINDOW = 12
+MIN_TEMPORAL_WINDOW = 2
 
 
 def causal_windows(attempt: np.ndarray, window: int) -> np.ndarray:
     """현재 및 과거 M971만 포함하는 stride=1 window. 행 i의 끝은 i+window-1."""
-    if window < 2 or len(attempt) < window:
+    if window < MIN_TEMPORAL_WINDOW or len(attempt) < window:
         raise ValueError("window 길이가 유효하지 않습니다.")
     return np.lib.stride_tricks.sliding_window_view(attempt, window).copy()
 
@@ -46,14 +49,14 @@ def fit_branch(values, conditions, n_train, cfg, device, name):
     return art, z, mse
 
 
-def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
+def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test: bool = False):
     device = device_for_run()
     prep = prepare_unlabeled_base(plmn, cfg.timezone)
     a, b = prep["train_end"], prep["valid_end"]
     cols = list(prep["cols"])
     if "M971" not in cols or len(cols) < 2:
         raise ValueError("M971과 Failure Cause feature가 필요합니다.")
-    if window < 2 or a - window + 1 < 20:
+    if window < MIN_TEMPORAL_WINDOW or a - window + 1 < MIN_AE_TRAIN_POINTS:
         raise ValueError("TRAIN에서 충분한 window를 구성할 수 없습니다.")
     values = np.concatenate([prep["train"], prep["valid"], prep["test"]], axis=0)
     attempt_idx = cols.index("M971")
@@ -150,7 +153,7 @@ def main():
     scope = p.add_mutually_exclusive_group()
     scope.add_argument("--plmn", default="P0480")
     scope.add_argument("--all", action="store_true")
-    p.add_argument("--window", type=int, default=12)
+    p.add_argument("--window", type=int, default=DEFAULT_DUALAE_WINDOW)
     p.add_argument("--eval_test", action="store_true")
     add_ae_arguments(p)
     args = vars(p.parse_args())
@@ -158,7 +161,7 @@ def main():
     window, eval_test = args.pop("window"), args.pop("eval_test")
     cfg = AEConfig(**args)
     validate_ae_arguments(p, cfg, full=False)
-    if window < 2:
+    if window < MIN_TEMPORAL_WINDOW:
         p.error("window는 2 이상이어야 합니다.")
     for target in PAPER_PLMNS if all_plmns else (plmn,):
         run(target, cfg, window, eval_test)

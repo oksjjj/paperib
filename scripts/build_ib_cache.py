@@ -47,6 +47,11 @@ from core.cache import (  # noqa: E402
 )
 from core.features import PAPER_PLMNS  # noqa: E402
 
+# 캐시 생성 단계별 진행 로그 출력 주기(처리한 파일/사업자 수).
+CSV_PROGRESS_EVERY = 10
+CACHE_SKIP_PROGRESS_EVERY = 100
+CACHE_WRITE_PROGRESS_EVERY = 50
+
 
 # 핵심 함수: CSV를 한 번씩 읽어 PLMN별 데이터와 전체 M971 순위를 함께 생성한다.
 def _build_all_caches(
@@ -95,7 +100,7 @@ def _build_all_caches(
         for plmn, group in df.groupby("PLMN", sort=False):
             plmn = str(plmn)
             parts[plmn].append(group)
-        if i % 10 == 0 or i == len(csv_files):
+        if i % CSV_PROGRESS_EVERY == 0 or i == len(csv_files):
             print(f"  [{i}/{len(csv_files)}] {file}  (그룹={len(parts)})")
     print(f"스캔 완료 ({time.time() - t_scan:.1f}초)")
 
@@ -125,7 +130,7 @@ def _build_all_caches(
         cache_path = CACHE_DIR / f"{plmn}.pkl"
         if not force and read_valid_plmn_cache(cache_path, signature) is not None:
             skipped += 1
-            if i % 100 == 0 or i == len(write_plmns):
+            if i % CACHE_SKIP_PROGRESS_EVERY == 0 or i == len(write_plmns):
                 print(f"  [{i}/{len(write_plmns)}] 건너뜀 {plmn} (최신)")
             continue
 
@@ -135,7 +140,7 @@ def _build_all_caches(
         written += 1
         # 캐시 저장이 완료된 PLMN의 원본 DataFrame 조각에 대한 참조를 해제하여 메모리 사용량을 줄인다.
         parts[plmn] = []
-        if i % 50 == 0 or i == len(write_plmns):
+        if i % CACHE_WRITE_PROGRESS_EVERY == 0 or i == len(write_plmns):
             print(f"  [{i}/{len(write_plmns)}] 저장 {plmn} ({len(df):,}행)")
 
     print(

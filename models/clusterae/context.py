@@ -12,13 +12,13 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import silhouette_score
 
-from core.features import fit_robust_scaler
+from core.features import SAMPLE_MINUTES, SLOTS_PER_HOUR, SLOTS_PER_DAY, fit_robust_scaler
 
 
 def slot_label(slot: int) -> str:
     """0~287의 5분 slot 번호를 HH:MM 문자열로 변환한다."""
-    hour = int(slot) // 12
-    minute = (int(slot) % 12) * 5
+    hour = int(slot) // SLOTS_PER_HOUR
+    minute = (int(slot) % SLOTS_PER_HOUR) * int(SAMPLE_MINUTES)
     return f"{hour:02d}:{minute:02d}"
 
 
@@ -59,7 +59,7 @@ def build_train_slot_profiles(
         observed_profiles[int(slot)] = profile.astype(np.float64)
         observed_counts[int(slot)] = int(len(block))
 
-    all_slots = np.arange(288, dtype=int)
+    all_slots = np.arange(SLOTS_PER_DAY, dtype=int)
     missing_slots: list[int] = []
     profiles: list[np.ndarray] = []
     counts: list[int] = []
@@ -75,7 +75,7 @@ def build_train_slot_profiles(
         # 23:55와 00:00도 인접하다고 판단하도록 원형 거리 min(|a-b|,288-|a-b|)를 사용한다.
         circular = np.minimum(
             np.abs(observed_slots - slot),
-            288 - np.abs(observed_slots - slot),
+            SLOTS_PER_DAY - np.abs(observed_slots - slot),
         )
         nearest_slot = int(observed_slots[int(np.argmin(circular))])
         profiles.append(observed_profiles[nearest_slot].copy())
@@ -206,8 +206,8 @@ def fit_context_segmentation(
     x = np.asarray(slot_info["profiles_scaled"], dtype=np.float64)
     n_slots = len(x)
 
-    if n_slots != 288:
-        raise RuntimeError(f"하루 slot은 288개여야 합니다 (실제={n_slots})")
+    if n_slots != SLOTS_PER_DAY:
+        raise RuntimeError(f"하루 slot은 {SLOTS_PER_DAY}개여야 합니다 (실제={n_slots})")
 
     m = int(cfg.min_segment_slots)
     if m < 1:
