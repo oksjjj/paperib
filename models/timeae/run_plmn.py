@@ -74,7 +74,7 @@ def run(plmn, cfg, eval_test=False):
         }
         payload["score_series"]["raw_reconstruction_mse"] = finite_values(mse)
         out = save_prediction(payload)
-        print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} 저장={out}", flush=True)
+        print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} | 저장: {out}", flush=True)
 
 
 def main():

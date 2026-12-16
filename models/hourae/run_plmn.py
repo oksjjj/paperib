@@ -169,13 +169,13 @@ def run(
     prep["test_hours"] = hours[b:]
 
     print(
-        f"장치={device} plmn={plmn} feature수={len(prep['cols'])} "
-        f"시간대={cfg.timezone}",
+        f"device={device} PLMN={plmn} features={len(prep['cols'])} "
+        f"timezone={cfg.timezone}",
         flush=True,
     )
     print(
-        f"stage1 제거비율={cfg.stage1_remove_pct}% "
-        f"임계값=mean+{cfg.threshold_sigma}sigma",
+        f"stage1_remove_pct={cfg.stage1_remove_pct}% "
+        f"threshold=mean+{cfg.threshold_sigma}sigma",
         flush=True,
     )
     print(
@@ -206,8 +206,8 @@ def run(
         artifacts[hour] = art
 
         print(
-            f"  시간={hour:02d} 학습={art.n_train} "
-            f"제거={art.n_removed} 최종={art.n_train - art.n_removed} "
+            f"  hour={hour:02d} train_samples={art.n_train} "
+            f"removed={art.n_removed} clean_samples={art.n_train - art.n_removed} "
             f"stage1_loss={art.stage1_final_loss:.6f} "
             f"final_loss={art.final_final_loss:.6f}",
             flush=True,
@@ -317,29 +317,29 @@ def run(
         f"PR-AUC={valid_bundle['pr_auc']} "
         f"Event-F1={valid_bundle['event']['f1']} "
         f"Event-Recall={valid_bundle['event']['recall']} "
-        f"일평균오탐={valid_bundle['operational']['false_alarms_per_day']} "
+        f"FA/day={valid_bundle['operational']['false_alarms_per_day']} "
         f"VUS-window={valid_vus_window}",
         flush=True,
     )
 
-    print("GT 이벤트별 최대 점수 백분위:", flush=True)
+    print("GT event score diagnostics:", flush=True)
     for row in valid_bundle.get("event_score_diagnostics") or []:
         pct = row.get("max_score_percentile")
-        pct_text = "없음" if pct is None else f"{100.0 * pct:.1f}%"
+        pct_text = "N/A" if pct is None else f"{100.0 * pct:.1f}%"
         print(
-            f"  이벤트 {row['event_id']}: {pct_text} "
-            f"탐지={row['detected']} "
-            f"예측포인트수={row['n_pred_points']}",
+            f"  event={row['event_id']} max_score_percentile={pct_text} "
+            f"detected={row['detected']} "
+            f"pred_points={row['n_pred_points']}",
             flush=True,
         )
 
     finite_train = train_scores[np.isfinite(train_scores)]
     if finite_train.size:
         print(
-            f"TRAIN 보정 점수: 평균={np.mean(finite_train):.3f} "
-            f"표준편차={np.std(finite_train):.3f} "
+            f"TRAIN score: mean={np.mean(finite_train):.3f} "
+            f"std={np.std(finite_train):.3f} "
             f"q99={np.quantile(finite_train, 0.99):.3f} "
-            f"최대={np.max(finite_train):.3f}",
+            f"max={np.max(finite_train):.3f}",
             flush=True,
         )
 
@@ -382,7 +382,7 @@ def run(
             f"PR-AUC={test_bundle['pr_auc']} "
             f"Event-F1={test_bundle['event']['f1']} "
             f"Event-Recall={test_bundle['event']['recall']} "
-            f"일평균오탐={test_bundle['operational']['false_alarms_per_day']} "
+            f"FA/day={test_bundle['operational']['false_alarms_per_day']} "
             f"VUS-window={valid_vus_window} (validation에서 고정)",
             flush=True,
         )

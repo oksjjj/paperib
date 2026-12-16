@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ import pandas as pd
 from core import cache, data, labels, metrics, predictions
 from core.features import local_slot_ids, time_features
 from models.config import AEConfig, add_ae_arguments, ae_config_values
-from evaluation import eval_vus
+from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
 
 
 class CommonRegression(unittest.TestCase):
@@ -138,7 +139,7 @@ class CommonRegression(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"times=3.*scores=2"):
             predictions.mask_to_labels(times, y, short, "test")
         with self.assertRaisesRegex(ValueError, r"times=3.*scores=2"):
-            eval_vus._score_series({"score_series": {
+            prediction_eval.score_series({"score_series": {
                 "times": [t.isoformat() for t in times], "scores": short.tolist(),
             }})
 
@@ -175,7 +176,7 @@ class CommonRegression(unittest.TestCase):
             gt = root / "P0480_labels.json"
             gt.write_text("{}", encoding="utf-8")
             doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
-            with patch.object(eval_vus, "label_path", return_value=gt), patch.object(eval_vus, "load_labels", return_value=doc), patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
+            with patch.object(prediction_eval, "label_path", return_value=gt), patch.object(prediction_eval, "load_labels", return_value=doc), patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
                 row = eval_vus.evaluate_file(path, reuse_own_metrics=True)
                 self.assertEqual(row["vus_pr"], .8)
                 calculate.assert_not_called()
@@ -184,6 +185,134 @@ class CommonRegression(unittest.TestCase):
                 doc["labels"][0]["end"] = times[3].isoformat()
                 eval_vus.evaluate_file(path, reuse_own_metrics=True)
                 self.assertEqual(calculate.call_count, 2)
+
+    def test_full_metric_reevaluation(self):
+        """기존 점수/threshold/학습 정보는 유지하고 두 metric 형식만 갱신한다."""
+        times = pd.date_range("2026-01-01", periods=10, freq="5min", tz="UTC")
+        scores = [None, None, 0., 0., 0., 0., 0., 0., 0., 0.]
+        vus = {"vus_pr": None, "auc_pr": None, "r_auc_pr": None, "vus_roc": None, "vus_window": 1}
+        original = {
+            "plmn": "P0480", "model": "cluster_ae", "eval_split": "valid",
+            "threshold": 2., "threshold_method": "saved", "labels": [],
+            "training": {"checkpoint": "original.pt"},
+            "updated_at": "original",
+            "score_series": {
+                "times": [t.isoformat() for t in times], "scores": scores, "threshold": 2.,
+                "raw_reconstruction_mse": scores, "context_ids": [0] * 10,
+            },
+            "metrics": {"event_f1": 1., "event_precision": 1., "event_recall": 1.,
+                        "extra": "preserve"},
+            "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.}},
+            "threshold_evaluation": {"methods": [{
+                "key": "saved", "label": "saved", "kind": "mean_sigma",
+                "thresholds_by_context": {"0": 2.}, "event_f1": 1.,
+                "fit_details_by_context": {"0": {"source": "TRAIN"}},
+            }]},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "P0480_cluster_ae_valid.json"
+            gt = root / "P0480_labels.json"
+            gt.write_text("{}", encoding="utf-8")
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch.object(prediction_eval, "label_path", return_value=gt), \
+                    patch.object(prediction_eval, "load_labels", return_value={"labels": []}), \
+                    patch.object(metrics, "vus_pr", return_value=vus) as calculate:
+                row, methods = eval_metrics.evaluate_file(path)
+                calculate.assert_called_once()
+                self.assertEqual(len(calculate.call_args.args[0]), 8)
+            exported = predictions.read_json(path)
+            for key in ("score_series", "threshold", "threshold_method", "labels", "training", "updated_at"):
+                self.assertEqual(exported[key], original[key])
+            self.assertEqual(exported["metrics"]["extra"], "preserve")
+            self.assertEqual(exported["metrics"]["n_eval"], 8)
+            self.assertEqual(exported["metrics"]["tn"], 8)
+            self.assertEqual(row["false_alarms_per_day"], 0.)
+            for key in ("event_f1", "event_precision", "event_recall"):
+                self.assertIsNone(exported["metrics"][key])
+                self.assertIsNone(row[key])
+                self.assertIsNone(methods[0][key])
+            for key in ("f1", "precision", "recall"):
+                self.assertIsNone(exported["paper_metrics"]["event"][key])
+            self.assertEqual(exported["paper_metrics"]["point"]["TN"], 8)
+            saved_method = exported["threshold_evaluation"]["methods"][0]
+            self.assertIsNone(saved_method["event_f1"])
+            self.assertEqual(saved_method["thresholds_by_context"], {"0": 2.})
+            self.assertEqual(saved_method["fit_details_by_context"], {"0": {"source": "TRAIN"}})
+
+            # CLI도 기존 raw/checkpoint/model을 읽지 않고 동일 결과를 생성한다.
+            with patch.object(prediction_eval, "RESULT_DIR", root), \
+                    patch.object(prediction_eval, "PRED_DIR", root), \
+                    patch.object(prediction_eval, "label_path", return_value=gt), \
+                    patch.object(prediction_eval, "load_labels", return_value={"labels": []}), \
+                    patch.object(metrics, "vus_pr", return_value=vus), \
+                    patch("sys.argv", ["eval_metrics", "--plmn", "P0480", "--models", "cluster_ae"]):
+                eval_metrics.main()
+            self.assertIsNone(predictions.read_json(root / "metrics_summary.json")[0]["event_f1"])
+            summary = pd.read_csv(root / "metrics_summary.csv")
+            self.assertTrue(pd.isna(summary.loc[0, "event_f1"]))
+            self.assertEqual(summary.loc[0, "false_alarms_per_day"], 0.)
+
+    def test_reevaluation_score_polarity_and_missing_threshold(self):
+        times = pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC")
+        doc = {
+            "plmn": "P0480", "model": "roca", "eval_split": "valid",
+            "score_polarity": "lower_is_anomaly",
+            "score_series": {
+                "times": [t.isoformat() for t in times],
+                "scores": [0., -2., -2., 0., 0., 0., 0., 0.],
+            },
+        }
+        gt_doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
+        vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 2}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "P0480_roca.json"
+            gt = root / "P0480_labels.json"
+            gt.write_text("{}", encoding="utf-8")
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            with patch.object(prediction_eval, "label_path", return_value=gt), \
+                    patch.object(prediction_eval, "load_labels", return_value=gt_doc), \
+                    patch.object(metrics, "vus_pr", return_value=vus) as calculate:
+                before = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "threshold"):
+                    eval_metrics.evaluate_file(path)
+                calculate.assert_not_called()
+                self.assertEqual(path.read_bytes(), before)
+                doc["threshold"] = -1.
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                row, methods = eval_metrics.evaluate_file(path)
+                self.assertEqual(row["event_f1"], 1.)
+                self.assertEqual(row["f1"], 1.)
+                self.assertEqual(methods, [])
+                exported = predictions.read_json(path)
+                self.assertEqual(exported["score_series"], doc["score_series"])
+                self.assertEqual(exported["paper_metrics"]["threshold"], -1.)
+                self.assertEqual(exported["paper_metrics"]["score_polarity"], "lower_is_anomaly")
+
+    def test_vus_only_uses_same_warmup_region(self):
+        y = np.array([1, 0, 0, 1, 0, 0, 0, 0, 0, 0], bool)
+        scores = np.array([np.nan, np.nan, 0., 2., 0., 0., 0., 0., 0., 0.])
+        vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 1}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "P0480_roca.json"
+            path.write_text("{}", encoding="utf-8")
+            with patch.object(eval_vus, "load_evaluation_input",
+                              return_value=({"model": "roca"}, "P0480", y, scores, "higher_is_anomaly")), \
+                    patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
+                row = eval_vus.evaluate_file(path)
+                np.testing.assert_array_equal(calculate.call_args.args[0], y[2:])
+                np.testing.assert_array_equal(calculate.call_args.args[1], scores[2:])
+                self.assertEqual(row["n_gt_points"], 1)
+
+    def test_threshold_metrics_consistency(self):
+        y = [0, 1, 1, 0]
+        raw = [1., 3., 2., 1.]
+        ctx = [0, 0, 1, 1]
+        expected = predictions.binary_metric_payload(metrics.binary_metrics(y, [0, 1, 1, 0]))
+        result = threshold_metrics.evaluate_context_thresholds(y, raw, ctx, {0: 2., 1: 1.5},
+                                                             sample_minutes=5.)
+        self.assertEqual({key: result[key] for key in expected}, expected)
 
     def test_cli_defaults(self):
         parser = argparse.ArgumentParser()

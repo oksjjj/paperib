@@ -176,9 +176,9 @@ def train_and_eval(
     device = device_for_run()
     if not quiet:
         print(
-            f"장치={device} plmn={plmn} window={cfg.window_size} "
-            f"간격={cfg.time_step} 에폭={cfg.num_epoch} 채널={n_feat} "
-            f"이상비율={cfg.anomaly_ratio} nu={cfg.nu} 분위수={threshold_quantile}",
+            f"device={device} PLMN={plmn} window={cfg.window_size} "
+            f"stride={cfg.time_step} epochs={cfg.num_epoch} channels={n_feat} "
+            f"anomaly_ratio={cfg.anomaly_ratio} nu={cfg.nu} threshold_quantile={threshold_quantile}",
             flush=True,
         )
 
@@ -202,7 +202,7 @@ def train_and_eval(
         num_workers=0,
     )
     if not quiet:
-        print(f"학습 window={len(train_ds)} VALID길이={len(valid_s)}", flush=True)
+        print(f"train_windows={len(train_ds)} valid_points={len(valid_s)}", flush=True)
 
     # 원본 RoCA backbone: Conv1d + LSTM encoder/decoder + projection head.
     model = base_Model(cfg, device).to(device)
@@ -273,7 +273,7 @@ def train_and_eval(
         scheduler.step(mean_loss)
         history.append({"epoch": epoch, "loss": mean_loss})
         if not quiet:
-            print(f"에폭 {epoch}/{cfg.num_epoch} 손실={mean_loss:.4f}", flush=True)
+            print(f"Epoch {epoch}/{cfg.num_epoch} Loss={mean_loss:.4f}", flush=True)
 
     # 학습 때는 stride(time_step)=16을 사용하지만,
     # 모델 간 VUS 비교에서는 가능한 모든 point에 score를 붙이는 것이 필요하다.
@@ -378,8 +378,8 @@ def train_and_eval(
             )
             sd = eval_bundle.get("score_distribution") or {}
             print(
-                f"VALID 임계값초과비율={sd.get('fraction_above_threshold')} "
-                f"q95={sd.get('q95')} 최대={sd.get('max')}",
+                f"VALID fraction_above_threshold={sd.get('fraction_above_threshold')} "
+                f"q95={sd.get('q95')} max={sd.get('max')}",
                 flush=True,
             )
     return out

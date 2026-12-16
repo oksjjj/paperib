@@ -15,7 +15,7 @@ from core.features import PAPER_PLMNS
 def execute(module: str, *args: str) -> None:
     # 현재 가상환경의 Python을 사용하고 실패하면 이후 평가를 진행하지 않는다.
     command = [sys.executable, "-m", module, *args]
-    print(" ".join(command), flush=True)
+    print("실행: " + " ".join(command), flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
 
 

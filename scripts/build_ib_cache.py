@@ -65,7 +65,7 @@ def _build_all_caches(
     LABEL_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     signature = data_signature(DATA_DIR)
-    print(f"signature: {data_signature_text(signature=signature)}")
+    print(f"데이터 signature: {data_signature_text(signature=signature)}")
 
     csv_files = [name for name, _, _ in signature]
     if not csv_files:

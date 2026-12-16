@@ -17,8 +17,6 @@ results/clusterae_threshold_summary.csv/json에도 요약한다.
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,12 +34,12 @@ if str(ROOT) not in sys.path:
 from core.data import prepare_unlabeled_base, require_equal_lengths
 from core.labels import anomaly_mask_for_times, load_labels, label_path
 from core.cache import PRED_DIR, data_signature
-from core.metrics import binary_metrics
 from core.predictions import read_json
+from evaluation.prediction_eval import write_summary, update_prediction
+from evaluation.threshold_metrics import evaluate_context_thresholds, threshold_summary_row
 from models.pointae import build_point_autoencoder_from_state, reconstruction_mse
 
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
-RESULT_DIR = ROOT / "results"
 
 from core.features import SAMPLE_MINUTES, PAPER_PLMNS, local_slot_ids
 from models.clusterae.context import context_ids_from_slots, slot_label
@@ -311,54 +309,6 @@ def _thresholds_for_method(
     return thresholds, details
 
 
-def _evaluate_prediction(
-    y_true: np.ndarray,
-    raw_mse: np.ndarray,
-    context_ids: np.ndarray,
-    thresholds: dict[int, float],
-    *,
-    sample_minutes: float,
-) -> dict[str, Any]:
-    y = np.asarray(y_true, dtype=bool).reshape(-1)
-    raw = np.asarray(raw_mse, dtype=np.float64).reshape(-1)
-    ctx = np.asarray(context_ids, dtype=np.int16).reshape(-1)
-    n = require_equal_lengths(y_true=y, raw_mse=raw, context_ids=ctx)
-
-    pred = np.zeros(n, dtype=bool)
-    finite = np.isfinite(raw)
-    for cid, thr in thresholds.items():
-        mask = finite & (ctx == int(cid))
-        pred[mask] = raw[mask] > float(thr)
-
-    bundle = binary_metrics(y, pred, sample_minutes=sample_minutes)
-    point, event = bundle["point"], bundle["event"]
-    operational = bundle["operational"]
-
-    vals = np.asarray(list(thresholds.values()), dtype=np.float64)
-    return {
-        "event_f1": event.get("f1"),
-        "event_precision": event.get("precision"),
-        "event_recall": event.get("recall"),
-        "n_gt_events": event.get("n_gt_events"),
-        "n_pred_events": event.get("n_pred_events"),
-        "n_hit_gt": event.get("n_hit_gt"),
-        "precision": point.get("precision"),
-        "recall": point.get("recall"),
-        "f1": point.get("f1"),
-        "tp": point.get("tp"),
-        "fp": point.get("fp"),
-        "fn": point.get("fn"),
-        "false_alarms_per_day": operational.get("false_alarms_per_day"),
-        "n_false_alarm_events": operational.get("n_false_alarm_events"),
-        "mean_detection_delay_min": operational.get("mean_detection_delay_min"),
-        "median_detection_delay_min": operational.get("median_detection_delay_min"),
-        "n_pred_points": int(pred.sum()),
-        "threshold_min": float(np.min(vals)),
-        "threshold_median": float(np.median(vals)),
-        "threshold_max": float(np.max(vals)),
-    }
-
-
 def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     pred_path = PRED_DIR / f"{plmn}_cluster_ae_valid.json"
     ckpt_path = MODEL_DIR / plmn / "cluster_ae.pt"
@@ -405,14 +355,13 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
 
     methods: list[dict[str, Any]] = []
     flat_rows: list[dict[str, Any]] = []
-    vus_pr = (
-        (pred_doc.get("paper_metrics") or {}).get("vus_pr")
-        or (pred_doc.get("metrics") or {}).get("vus_pr")
-    )
+    vus_pr = (pred_doc.get("paper_metrics") or {}).get("vus_pr")
+    if vus_pr is None:
+        vus_pr = (pred_doc.get("metrics") or {}).get("vus_pr")
 
     for spec in specs:
         thresholds, details = _thresholds_for_method(clean_scores, spec)
-        metrics = _evaluate_prediction(
+        metrics = evaluate_context_thresholds(
             y,
             raw_mse,
             context_ids,
@@ -433,16 +382,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
             },
         }
         methods.append(row)
-        flat_rows.append(
-            {
-                "plmn": plmn,
-                "method": spec["key"],
-                "label": spec["label"],
-                "kind": spec["kind"],
-                "vus_pr": vus_pr,
-                **metrics,
-            }
-        )
+        flat_rows.append(threshold_summary_row(plmn, row, vus_pr))
 
     block = {
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
@@ -460,10 +400,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         ),
     }
     pred_doc["threshold_evaluation"] = block
-    pred_path.write_text(
-        json.dumps(pred_doc, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    update_prediction(pred_path, pred_doc)
     return flat_rows, block
 
 
@@ -534,52 +471,14 @@ def main() -> None:
                     f"Event-F1={event_f1} "
                     f"Point-F1={r['f1']:.4f} "
                     f"P={r['precision']:.4f} R={r['recall']:.4f} "
-                    f"일평균오탐={r['false_alarms_per_day']:.3f}"
+                    f"FA/day={r['false_alarms_per_day']:.3f}"
                 )
         except Exception as exc:
             msg = f"[오류] {plmn}: {exc}"
             print(msg, file=sys.stderr)
             failures.append(msg)
 
-    RESULT_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = RESULT_DIR / "clusterae_threshold_summary.json"
-    csv_path = RESULT_DIR / "clusterae_threshold_summary.csv"
-
-    if rows:
-        json_path.write_text(
-            json.dumps(rows, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        fields = [
-            "plmn",
-            "method",
-            "label",
-            "kind",
-            "vus_pr",
-            "event_f1",
-            "event_precision",
-            "event_recall",
-            "precision",
-            "recall",
-            "f1",
-            "tp",
-            "fp",
-            "fn",
-            "false_alarms_per_day",
-            "n_false_alarm_events",
-            "mean_detection_delay_min",
-            "median_detection_delay_min",
-            "n_pred_points",
-            "threshold_min",
-            "threshold_median",
-            "threshold_max",
-        ]
-        with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(rows)
-        print(f"\n요약 CSV:  {csv_path}")
-        print(f"요약 JSON: {json_path}")
+    write_summary(rows, "clusterae_threshold_summary")
 
     if failures:
         print(f"실패한 PLMN {len(failures)}개로 완료")

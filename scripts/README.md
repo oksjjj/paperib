@@ -15,9 +15,32 @@
 .venv/bin/python -m unittest scripts.test_common
 ```
 
-## VUS 재평가
+## 전체 지표 재평가 (학습 없이)
 
-저장된 validation score JSON을 사용해 모델 재학습 없이 VUS 지표를 계산합니다.
+기존 `data/predictions/*.json`에 저장된 VALID anomaly score와 기본 threshold를 사용한다.
+현재 전문가 GT를 score의 시간축에 맞춰 평가하므로 라벨이나 지표 계산 로직이 바뀌었을 때 모델을 다시 학습할 필요가 없다.
+
+```bash
+.venv/bin/python -m evaluation.eval_metrics --all
+```
+
+특정 사업자/모델만 평가:
+
+```bash
+.venv/bin/python -m evaluation.eval_metrics --plmn P0480
+.venv/bin/python -m evaluation.eval_metrics --all --models cluster_ae hour_ae
+```
+
+- VUS 계열, PR-AUC, Point P/R/F1, Event P/R/F1, FA/day, 탐지 지연 및 진단 지표를 다시 계산한다.
+- `core/metrics.py`의 `evaluate_valid()`를 그대로 사용한다. warm-up도 동일하게 처리하고 VUS window는 현재 평가 GT 기준으로 다시 정한다(`--vus_window`로 명시 가능).
+- Prediction JSON의 `metrics`, `paper_metrics`, `metrics_evaluated_at` 및 `vus_evaluated_at`을 갱신한다. 기존 score, threshold, prediction label, checkpoint 및 학습 정보는 유지한다.
+- ClusterAE에 이미 저장된 `threshold_evaluation`이 있으면 해당 context별 임계치와 raw MSE를 사용해 비교 지표도 다시 계산한다. 새 임계치를 찾지는 않는다.
+- `results/metrics_summary.csv/json`, `results/vus_summary.csv/json` 및 기존 임계치 비교 결과가 있는 경우 `results/clusterae_threshold_summary.csv/json`을 이번 실행의 성공한 결과로 갱신한다.
+- TEST는 평가하지 않는다. 누락된 prediction이나 GT 파일은 건너뛰거나 오류로 표시하며, 유효한 score/threshold가 없는 경우 임의로 평가하지 않는다.
+
+## VUS만 재평가
+
+저장된 validation score JSON을 사용해 모델 재학습 없이 VUS 지표를 계산합니다. 전체 지표 재평가와 동일하게 초기 warm-up을 제외합니다.
 
 ```bash
 .venv/bin/python -m evaluation.eval_vus --all
@@ -73,6 +96,10 @@
 
 UI의 모델 metrics 패널에도 threshold 방법별 Event-F1, Point-F1,
 Precision, Recall, FA/day 비교표가 표시됩니다.
+
+## 콘솔 출력 형식
+
+진행 안내, 저장 위치, 오류 메시지는 한국어로 표시한다. 학습 및 수치 로그는 `Epoch`, `Loss`, `train_samples`, `stage1_loss`, `final_loss`, `FA/day` 등 통상적인 영어 용어를 사용한다.
 
 ## 전체 모델 학습 및 VALID 평가
 

@@ -12,14 +12,14 @@ def main():
              for src in folder.iterdir()]
     for src, dst in moves:
         if dst.exists() or dst.is_symlink():
-            raise FileExistsError(f"Destination already exists: {dst}")
+            raise FileExistsError(f"대상 파일이 이미 존재합니다: {dst}")
     for src, dst in moves:
         src.rename(dst)
         print(f"{src.relative_to(ROOT)} -> {dst.relative_to(ROOT)}")
     for folder in folders:
         if folder.is_dir():
             folder.rmdir()
-    print(f"Moved {len(moves)} entries.")
+    print(f"이동 완료: {len(moves)}개")
 
 
 if __name__ == "__main__":

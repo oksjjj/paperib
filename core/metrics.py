@@ -359,6 +359,12 @@ def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
     return digest.hexdigest()
 
 
+def evaluation_slice(finite: np.ndarray) -> slice:
+    """유효 score의 boolean mask에서 초기 warm-up을 제외할 범위를 정한다."""
+    indices = np.flatnonzero(finite)
+    return slice(int(indices[0]) if indices.size else 0, None)
+
+
 def evaluate_valid(
     y_true: np.ndarray,
     scores: np.ndarray,
@@ -384,22 +390,10 @@ def evaluate_valid(
     pred = np.zeros(n, dtype=bool)
     pred[ok] = scores[ok] > float(threshold)
 
-    # 첫 유효(유한) score부터 잘라 평가한다.
-    # window 모델(예: RoCA)은 window가 채워지기 전 warm-up을 NaN으로 두는 경우가 많다.
-    #   → 그 구간은 isfinite=False 이므로 여기서 앞부분을 잘라 낸다.
-    # HourAE처럼 시점마다 바로 점수를 내는 모델은 warm-up NaN이 없을 수 있다.
-    #   → ok가 거의 전부 True라 first≈0 이고, 사실상 전체 구간을 평가한다.
-    #
-    # ok.any(): 유한한 score가 하나라도 있으면 True.
-    # np.flatnonzero(ok): True인 위치의 1차원 인덱스 배열.
-    #   np.nonzero와 같고, 1차원에서는 결과가 인덱스 배열 하나다.
-    #   예: ok=[False, False, True, True] → flatnonzero → [2, 3]
-    # [0]으로 그중 첫 유효 시점(예: 2)만 고른 뒤 y/pred/scores를 같은 구간으로 자른다.
-    if ok.any():
-        first = int(np.flatnonzero(ok)[0])
-        y_e, pred_e, s_e = y[first:], pred[first:], scores[first:]
-    else:
-        y_e, pred_e, s_e = y, pred, scores
+    # RoCA 등 window 기반 모델의 초기 warm-up은 score가 없어 평가에서 제외한다.
+    # 점수, GT, 예측 mask에 반드시 동일한 구간을 적용한다.
+    region = evaluation_slice(ok)
+    y_e, pred_e, s_e = y[region], pred[region], scores[region]
 
     binary = binary_metrics(y_e, pred_e, sample_minutes=sample_minutes)
     vus = vus_pr(y_e, s_e, sliding_window=vus_window)

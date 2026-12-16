@@ -65,11 +65,38 @@ def mask_to_labels(
     return items
 
 
-def metric_payload(bundle: dict[str, Any]) -> dict[str, Any]:
-    """core.metrics.evaluate_valid() 결과를 prediction JSON용 flat payload로 변환한다."""
+def binary_metric_payload(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Point/Event/운영 지표를 공통 flat 형식으로 변환한다."""
     event = bundle["event"]
     point = bundle["point"]
     op = bundle["operational"]
+    return {
+        "event_f1": event.get("f1"),
+        "event_precision": event.get("precision"),
+        "event_recall": event.get("recall"),
+        "n_gt_events": event.get("n_gt_events"),
+        "n_pred_events": event.get("n_pred_events"),
+        "n_hit_gt": event.get("n_hit_gt"),
+        "n_hit_pred": event.get("n_hit_pred"),
+        "precision": point.get("precision"),
+        "recall": point.get("recall"),
+        "f1": point.get("f1"),
+        "tp": point.get("tp"),
+        "fp": point.get("fp"),
+        "fn": point.get("fn"),
+        "tn": point.get("tn"),
+        "false_alarms_per_day": op.get("false_alarms_per_day"),
+        "n_false_alarm_events": op.get("n_false_alarm_events"),
+        "observation_days": op.get("observation_days"),
+        "mean_detection_delay_min": op.get("mean_detection_delay_min"),
+        "median_detection_delay_min": op.get("median_detection_delay_min"),
+        "n_detected_events": op.get("n_detected"),
+        "n_missed_events": op.get("n_missed"),
+    }
+
+
+def metric_payload(bundle: dict[str, Any]) -> dict[str, Any]:
+    """core.metrics.evaluate_valid() 결과를 prediction JSON용 flat payload로 변환한다."""
     vus = bundle["vus"]
     return {
         "primary_metric": "vus_pr",
@@ -80,27 +107,70 @@ def metric_payload(bundle: dict[str, Any]) -> dict[str, Any]:
         "pr_auc": bundle["pr_auc"],
         "r_auc_pr": vus.get("r_auc_pr"),
         "vus_window": bundle.get("vus_window"),
-        "event_f1": event.get("f1"),
-        "event_precision": event.get("precision"),
-        "event_recall": event.get("recall"),
-        "n_gt_events": event.get("n_gt_events"),
-        "n_pred_events": event.get("n_pred_events"),
-        "n_hit_gt": event.get("n_hit_gt"),
-        "precision": point.get("precision"),
-        "recall": point.get("recall"),
-        "f1": point.get("f1"),
-        "tp": point.get("tp"),
-        "fp": point.get("fp"),
-        "fn": point.get("fn"),
-        "false_alarms_per_day": op.get("false_alarms_per_day"),
-        "n_false_alarm_events": op.get("n_false_alarm_events"),
-        "observation_days": op.get("observation_days"),
-        "mean_detection_delay_min": op.get("mean_detection_delay_min"),
-        "median_detection_delay_min": op.get("median_detection_delay_min"),
-        "n_detected_events": op.get("n_detected"),
-        "n_missed_events": op.get("n_missed"),
+        **binary_metric_payload(bundle),
+        "n_eval": bundle.get("n_eval"),
+        "n_pred_points": bundle.get("n_pred_points"),
         "score_distribution": bundle.get("score_distribution"),
         "event_score_diagnostics": bundle.get("event_score_diagnostics"),
+    }
+
+
+def paper_metric_payload(
+    bundle: dict[str, Any],
+    *,
+    eval_split: str = "valid",
+    threshold: float | None = None,
+    threshold_method: str | None = None,
+) -> dict[str, Any]:
+    """공통 평가 결과를 UI용 paper_metrics 구조로 변환한다."""
+    point = bundle.get("point") or {}
+    event = bundle.get("event") or {}
+    op = bundle.get("operational") or {}
+    vus = bundle.get("vus") or {}
+    thr = threshold if threshold is not None else bundle.get("threshold")
+    return {
+        "primary_metric": "vus_pr",
+        "vus_pr": (bundle.get("primary") or {}).get("vus_pr", vus.get("vus_pr")),
+        "vus_roc": vus.get("vus_roc"),
+        "pr_auc": bundle.get("pr_auc"),
+        "auc_pr": vus.get("auc_pr"),
+        "vus_window": bundle.get("vus_window", vus.get("vus_window")),
+        "r_auc_pr": vus.get("r_auc_pr"),
+        "event": {
+            "f1": event.get("f1"),
+            "precision": event.get("precision"),
+            "recall": event.get("recall"),
+            "n_gt_events": event.get("n_gt_events"),
+            "n_pred_events": event.get("n_pred_events"),
+            "n_hit_gt": event.get("n_hit_gt"),
+            "n_hit_pred": event.get("n_hit_pred"),
+        },
+        "point": {
+            "precision": point.get("precision"),
+            "recall": point.get("recall"),
+            "f1": point.get("f1"),
+            "TP": point.get("tp", point.get("TP")),
+            "FP": point.get("fp", point.get("FP")),
+            "FN": point.get("fn", point.get("FN")),
+            "TN": point.get("tn", point.get("TN")),
+        },
+        "operational": {
+            "false_alarms_per_day": op.get("false_alarms_per_day"),
+            "mean_detection_delay_min": op.get("mean_detection_delay_min"),
+            "median_detection_delay_min": op.get("median_detection_delay_min"),
+            "n_false_alarm_events": op.get("n_false_alarm_events"),
+            "observation_days": op.get("observation_days"),
+            "n_gt_events": op.get("n_gt_events"),
+            "n_detected": op.get("n_detected"),
+            "n_missed": op.get("n_missed"),
+        },
+        "score_distribution": bundle.get("score_distribution"),
+        "event_score_diagnostics": bundle.get("event_score_diagnostics"),
+        "threshold": thr,
+        "threshold_method": threshold_method,
+        "score_polarity": "higher_is_anomaly",
+        "eval_split": eval_split,
+        "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     }
 
 

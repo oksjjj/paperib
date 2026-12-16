@@ -172,6 +172,7 @@ def main() -> None:
 
     def _evaluation_imports() -> None:
         import evaluation.eval_vus  # noqa: F401
+        import evaluation.eval_metrics  # noqa: F401
         import evaluation.eval_thresholds  # noqa: F401
 
     check("evaluation 모듈 import", _evaluation_imports)
