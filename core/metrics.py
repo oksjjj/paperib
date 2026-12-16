@@ -88,7 +88,8 @@ def _event_metrics(gt, pr) -> dict[str, float | int | None]:
         if any(a0 <= b1 and b0 <= a1 for b0, b1 in pr):
             hit_gt += 1
 
-    # 반대로 GT와 겹치는 예측 event 수를 센다. GT와 예측의 일대일 매칭은 강제하지 않는다.
+    # GT와 하나라도 겹치는 예측 event를 각각 한 번씩 센다.
+    # 예: 예측 event 1개가 GT event 2개와 겹치면 hit_gt=2, hit_pred=1이다.
     hit_pred = 0
     for b0, b1 in pr:
         if any(a0 <= b1 and b0 <= a1 for a0, a1 in gt):
