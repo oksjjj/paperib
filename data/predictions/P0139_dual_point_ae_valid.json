@@ -4,11 +4,10 @@
   "model": "dual_point_ae",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-11-29T14:40:23.629007+00:00",
+  "updated_at": "2026-12-16T15:15:15.768177+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
   "threshold_method": "clean_train_mse_mean_plus_sigma",
-  "timezone": "Asia/Seoul",
   "feature_columns": [
     "M185",
     "M855",
@@ -22,6 +21,9 @@
     "M618"
   ],
   "feature_mode": "core",
+  "n_scores": 7544,
+  "n_pred_points": 452,
+  "n_pred_segments": 313,
   "split": {
     "train_time_end": "2026-07-17 05:10:00+00:00",
     "valid_time_start": "2026-07-17 05:15:00+00:00",
@@ -29,9 +31,6 @@
     "test_time_start": "2026-08-12 10:20:00+00:00",
     "test_time_end": "2026-09-07 14:55:00+00:00"
   },
-  "n_scores": 7544,
-  "n_pred_points": 452,
-  "n_pred_segments": 313,
   "labels": [
     {
       "id": "dual_point_ae_valid_000001",
@@ -2540,7 +2539,10 @@
   ],
   "metrics": {
     "primary_metric": "vus_pr",
+    "evaluation_input_signature": "bfe01aaac22d34d2f0a11cd1931df704665d0afd527f0c02d495558b45646de0",
     "vus_pr": 0.00984061148489361,
+    "vus_roc": 0.8742463590146391,
+    "auc_pr": 0.01265057325176379,
     "pr_auc": 0.01265057325176379,
     "r_auc_pr": 0.010638625999959366,
     "vus_window": 5,
@@ -2550,12 +2552,14 @@
     "n_gt_events": 4,
     "n_pred_events": 313,
     "n_hit_gt": 1,
+    "n_hit_pred": 1,
     "precision": 0.0022123893805309734,
     "recall": 0.058823529411764705,
     "f1": 0.0042643923240938165,
     "tp": 1,
     "fp": 451,
     "fn": 16,
+    "tn": 7076,
     "false_alarms_per_day": 11.910922587486745,
     "n_false_alarm_events": 312,
     "observation_days": 26.194444444444443,
@@ -2563,6 +2567,8 @@
     "median_detection_delay_min": 0.0,
     "n_detected_events": 1,
     "n_missed_events": 3,
+    "n_eval": 7544,
+    "n_pred_points": 452,
     "score_distribution": {
       "fraction_above_threshold": 0.059915164369035,
       "q50": -0.03218645712033097,
@@ -2623,36 +2629,7 @@
     ],
     "train_labels_used": false,
     "validation_labels_used_for_training": false,
-    "gt_scope": "all_attach_anomalies",
-    "vus_roc": 0.8742463590146391,
-    "auc_pr": 0.01265057325176379
-  },
-  "training": {
-    "config": {
-      "timezone": "Asia/Seoul",
-      "stage1_remove_pct": 5.0,
-      "threshold_sigma": 3.0,
-      "hidden_dim": 32,
-      "latent_dim": 8,
-      "stage1_epochs": 50,
-      "final_epochs": 100,
-      "batch_size": 128,
-      "lr": 0.001,
-      "weight_decay": 1e-05,
-      "seed": 2,
-      "sample_minutes": 5.0
-    },
-    "window": 12,
-    "time_encoding": "daily_slot_sin_cos",
-    "n_train": 22632,
-    "n_removed_stage1": 1132,
-    "final_train_mse_mean": 2.87833054279929e-06,
-    "final_train_mse_std": 6.126469936362057e-05,
-    "condition_columns": [
-      "sin",
-      "cos",
-      "M971"
-    ]
+    "gt_scope": "all_attach_anomalies"
   },
   "score_series": {
     "times": [
@@ -25295,6 +25272,33 @@
       1.2037138503728784e-06
     ]
   },
+  "timezone": "Asia/Seoul",
+  "training": {
+    "config": {
+      "timezone": "Asia/Seoul",
+      "stage1_remove_pct": 5.0,
+      "threshold_sigma": 3.0,
+      "hidden_dim": 32,
+      "latent_dim": 8,
+      "stage1_epochs": 50,
+      "final_epochs": 100,
+      "batch_size": 128,
+      "lr": 0.001,
+      "weight_decay": 1e-05,
+      "seed": 2
+    },
+    "window": 12,
+    "time_encoding": "daily_slot_sin_cos",
+    "n_train": 22632,
+    "n_removed_stage1": 1132,
+    "final_train_mse_mean": 2.87833054279929e-06,
+    "final_train_mse_std": 6.126469936362057e-05,
+    "condition_columns": [
+      "sin",
+      "cos",
+      "M971"
+    ]
+  },
   "paper_metrics": {
     "primary_metric": "vus_pr",
     "vus_pr": 0.00984061148489361,
@@ -25304,5 +25308,5 @@
     "vus_window": 5,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-11-29T14:49:02.614515+00:00"
+  "vus_evaluated_at": "2026-12-16T15:21:47.897831+00:00"
 }

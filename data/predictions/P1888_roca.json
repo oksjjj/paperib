@@ -4,7 +4,7 @@
   "model": "roca",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-11-29T13:14:50.953386+00:00",
+  "updated_at": "2026-12-16T14:56:42.024526+00:00",
   "threshold": 0.056972384452819824,
   "threshold_method": "percentile",
   "window_length": 32,
@@ -15251,10 +15251,10 @@
     "epochs": 20,
     "lr": 0.0003,
     "primary_metric": "vus_pr",
-    "vus_pr": 0.004213685548061021,
-    "vus_roc": 0.530585775777169,
-    "r_auc_pr": 0.00586231883103208,
-    "auc_pr": 0.003066318109225562,
+    "vus_pr": 0.004260252879237372,
+    "vus_roc": 0.5319089877626906,
+    "r_auc_pr": 0.005902183533250841,
+    "auc_pr": 0.0030899025687985745,
     "vus_window": 4
   },
   "paper_metrics": {
@@ -15369,11 +15369,11 @@
     "eval_split": "valid",
     "note": "PA-F1과 Accuracy는 primary reporting에서 제외함",
     "primary_metric": "vus_pr",
-    "vus_pr": 0.004213685548061021,
-    "vus_roc": 0.530585775777169,
-    "r_auc_pr": 0.00586231883103208,
-    "auc_pr": 0.003066318109225562,
+    "vus_pr": 0.004260252879237372,
+    "vus_roc": 0.5319089877626906,
+    "r_auc_pr": 0.005902183533250841,
+    "auc_pr": 0.0030899025687985745,
     "vus_window": 4
   },
-  "vus_evaluated_at": "2026-11-29T14:48:59.499155+00:00"
+  "vus_evaluated_at": "2026-12-16T15:21:46.346358+00:00"
 }
