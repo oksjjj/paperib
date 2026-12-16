@@ -23,10 +23,28 @@ DEFAULT_VALID_RATIO = 0.2
 
 def require_equal_lengths(**series: Sized) -> int:
     """동일한 시간축의 배열 길이를 확인한다. 불일치하면 데이터를 자르지 않고 오류를 발생시킨다."""
+    # **는 파이썬 기본 문법이다 (임의 개수 키워드 인자 수집).
+    #   정의: def f(**kwargs)  → 호출 시 a=1, b=2처럼 넘긴 인자를 dict로 모은다.
+    #   호출: f(**{"a": 1})   → dict를 풀어 a=1 형태로 전달한다.
+    # 여기서 **series는 전자다. 인자 개수가 고정이 아니어도 된다.
+    #   예: require_equal_lengths(y_true=y, scores=s)
+    #   → series == {"y_true": y, "scores": s}
+    #   (*args는 위치 인자를 튜플로 모으고, **kwargs는 키워드 인자를 dict로 모은다.)
+    #
+    # series.items()는 (키, 값) 쌍을 순회한다.
+    #   name   = 인자 이름 문자열 ("y_true", "scores", ...)
+    #   values = 그 이름에 대응되는 실제 배열
+    # 아래는 각 배열의 길이만 모아 dict를 만든다.
+    #   예: lengths == {"y_true": 1000, "scores": 1000}
     lengths = {name: len(values) for name, values in series.items()}
+    # lengths.values()는 키를 빼고 "길이 숫자"만 꺼낸다.
+    #   예: lengths.values() → dict_values([1000, 1000])
+    # set(...)으로 중복을 제거하면, 길이가 모두 같을 때 {1000}처럼 원소 1개만 남는다.
+    # 원소가 2개 이상이면(예: {1000, 998}) 길이가 다른 것이므로 에러로 중단한다.
     if len(set(lengths.values())) != 1:
         detail = ", ".join(f"{name}={length}" for name, length in lengths.items())
         raise ValueError(f"시계열 길이가 다릅니다: {detail}")
+    # lengths.values()에서 공통 길이 숫자 하나(예: 1000)를 꺼내 반환한다.
     return next(iter(lengths.values()))
 
 
