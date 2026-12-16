@@ -373,6 +373,11 @@ def evaluate_valid(
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     scores = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = require_equal_lengths(y_true=y, scores=scores)
+    # np.isfinite: 각 원소가 유한한 실수이면 True, NaN/±inf이면 False.
+    # score가 항상 유한한 것은 아니다. 예:
+    #   - window 모델의 앞부분 warm-up (아직 window가 안 채워져 NaN)
+    #   - 계산 중 0으로 나누기/overflow로 ±inf
+    # 유한하지 않은 위치는 임계값 비교에서 제외한다.
     ok = np.isfinite(scores)
     pred = np.zeros(n, dtype=bool)
     pred[ok] = scores[ok] > float(threshold)
