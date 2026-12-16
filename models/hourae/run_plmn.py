@@ -251,6 +251,8 @@ def run(
     artifacts: dict[int, DecontaminatedAEArtifacts] = {}
 
     for hour in range(24):
+        # flatnonzero: 조건이 True인 위치의 1차원 인덱스 배열을 반환한다.
+        # 예: train_hours가 [0,3,0]이면 hour=0일 때 idx=[0,2].
         idx = np.flatnonzero(prep["train_hours"] == hour)
         # HourAE에서는 hour 번호를 group_seed로 사용한다.
         # 공통 fit_decontaminated_group() 안에서
