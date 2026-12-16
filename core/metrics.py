@@ -160,9 +160,9 @@ def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
     }
 
 
-def pr_auc(y_true: np.ndarray, score_high_is_anomaly: np.ndarray) -> float | None:
+def pr_auc(y_true: np.ndarray, scores: np.ndarray) -> float | None:
     y = np.asarray(y_true, dtype=bool).reshape(-1)
-    s = np.asarray(score_high_is_anomaly, dtype=np.float64).reshape(-1)
+    s = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = min(len(y), len(s))
     y, s = y[:n], s[:n]
     ok = np.isfinite(s)
@@ -200,11 +200,11 @@ def resolve_vus_window(
 
 
 def score_distribution(
-    scores_high_is_anomaly: np.ndarray,
+    scores: np.ndarray,
     threshold: float,
 ) -> dict[str, float | None]:
     """train과 validation score 분포가 크게 어긋나는지 확인하기 위한 간단한 분포 통계를 만든다."""
-    s = np.asarray(scores_high_is_anomaly, dtype=np.float64).reshape(-1)
+    s = np.asarray(scores, dtype=np.float64).reshape(-1)
     s = s[np.isfinite(s)]
     if s.size == 0:
         return {
@@ -227,12 +227,12 @@ def score_distribution(
 
 def event_score_diagnostics(
     y_true: np.ndarray,
-    scores_high_is_anomaly: np.ndarray,
+    scores: np.ndarray,
     threshold: float,
 ) -> list[dict[str, float | int | bool | None]]:
     """각 GT anomaly event마다 score와 전체 score 내 percentile을 진단용으로 계산한다."""
     y = np.asarray(y_true, dtype=bool).reshape(-1)
-    s = np.asarray(scores_high_is_anomaly, dtype=np.float64).reshape(-1)
+    s = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = min(len(y), len(s))
     y, s = y[:n], s[:n]
     finite_all = np.sort(s[np.isfinite(s)])
@@ -273,19 +273,19 @@ def event_score_diagnostics(
 
 def vus_pr(
     y_true: np.ndarray,
-    score_high_is_anomaly: np.ndarray,
+    scores: np.ndarray,
     *,
     sliding_window: int | None = None,
 ) -> dict[str, float | int | None]:
     """공식 vus 패키지를 이용해 VUS-PR 계열 지표를 계산한다.
 
-    score_high_is_anomaly는 값이 클수록 더 anomalous해야 한다.
+    scores는 값이 클수록 이상에 가까운 점수이다.
     예: AutoEncoder reconstruction MSE.
     """
     from vus.metrics import get_metrics
 
     y = np.asarray(y_true, dtype=np.float64).reshape(-1)
-    s = np.asarray(score_high_is_anomaly, dtype=np.float64).reshape(-1)
+    s = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = min(len(y), len(s))
     y, s = y[:n], s[:n]
     ok = np.isfinite(s)
@@ -357,7 +357,7 @@ def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
 
 def evaluate_valid(
     y_true: np.ndarray,
-    scores_high_is_anomaly: np.ndarray,
+    scores: np.ndarray,
     threshold: float,
     *,
     vus_window: int | None = None,
@@ -365,11 +365,11 @@ def evaluate_valid(
 ) -> dict[str, Any]:
     """한 사업자의 하나의 평가 split에 대해 논문에서 필요한 전체 metric 묶음을 계산한다.
 
-    scores_high_is_anomaly는 값이 클수록 이상인 score이며,
+    scores는 값이 클수록 이상에 가까운 점수이며,
     현재 binary prediction은 score > threshold일 때 anomaly로 판단한다.
     """
     y = np.asarray(y_true, dtype=bool).reshape(-1)
-    scores = np.asarray(scores_high_is_anomaly, dtype=np.float64).reshape(-1)
+    scores = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = min(len(y), len(scores))
     y, scores = y[:n], scores[:n]
     ok = np.isfinite(scores)
