@@ -23,14 +23,22 @@ from core.predictions import segments
 
 
 def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
-    """Point 단위 Precision/Recall/F1. 분모가 0이면 해당 지표를 0으로 반환한다."""
+    """각 시점을 독립적으로 평가하여 Point Precision/Recall/F1을 계산한다.
+
+    y_true는 전문가 GT, y_pred는 threshold를 적용한 예측이며 True는 이상이다.
+    분모가 0이면 해당 지표를 0으로 반환한다.
+    """
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     require_equal_lengths(y_true=y_true, y_pred=y_pred)
+    # 두 boolean mask를 원소별로 비교한다. &는 AND, ~는 NOT이다.
+    # TP는 이상 정탐, FP는 오탐, FN은 미탐, TN은 정상을 정상으로 예측한 수다.
     tp = int((y_true & y_pred).sum())
     fp = int((~y_true & y_pred).sum())
     fn = int((y_true & ~y_pred).sum())
     tn = int((~y_true & ~y_pred).sum())
+    # Precision은 예측한 이상 중 정탐 비율, Recall은 실제 이상 중 탐지 비율이다.
+    # F1은 두 지표의 조화평균으로 계산한다.
     prec = tp / (tp + fp) if (tp + fp) else 0.0
     rec = tp / (tp + fn) if (tp + fn) else 0.0
     f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
@@ -55,10 +63,13 @@ def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int | 
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     require_equal_lengths(y_true=y_true, y_pred=y_pred)
+    # 연속된 True를 하나의 event (시작 index, 끝 index)로 묶는다.
     return _event_metrics(segments(y_true), segments(y_pred))
 
 
 def _event_metrics(gt, pr) -> dict[str, float | int | None]:
+    """미리 추출한 GT와 예측 event 목록으로 Event 지표를 계산한다."""
+    # 이상도 예측도 없으면 이상 탐지 성능은 평가할 수 없으므로 N/A로 처리한다.
     if not gt and not pr:
         return {
             "precision": None,
@@ -69,14 +80,21 @@ def _event_metrics(gt, pr) -> dict[str, float | int | None]:
             "n_hit_gt": 0,
             "n_hit_pred": 0,
         }
+    # 두 event의 시작과 끝 index는 모두 포함된다.
+    # GT [a0, a1], 예측 [b0, b1]은 a0 <= b1이고 b0 <= a1이면 겹친다.
+    # any()는 처음으로 겹치는 구간을 찾으면 True를 반환하므로 GT event당 최대 한 번 센다.
     hit_gt = 0
     for a0, a1 in gt:
-        if any(not (b1 < a0 or b0 > a1) for b0, b1 in pr):
+        if any(a0 <= b1 and b0 <= a1 for b0, b1 in pr):
             hit_gt += 1
+
+    # 반대로 GT와 겹치는 예측 event 수를 센다. GT와 예측의 일대일 매칭은 강제하지 않는다.
     hit_pred = 0
     for b0, b1 in pr:
-        if any(not (a1 < b0 or a0 > b1) for a0, a1 in gt):
+        if any(a0 <= b1 and b0 <= a1 for a0, a1 in gt):
             hit_pred += 1
+
+    # 각각 예측 event 전체와 GT event 전체를 분모로 사용한다.
     prec = hit_pred / len(pr) if pr else 0.0
     rec = hit_gt / len(gt) if gt else 0.0
     f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
@@ -103,7 +121,10 @@ def false_alarms_per_day(
 
 
 def _false_alarm_metrics(n, event, sample_minutes):
+    """Event 계산 결과를 재사용하여 관측 일수와 FA/day를 구한다."""
+    # GT와 겹치지 않은 예측 event만 false alarm으로 센다.
     fa = event["n_pred_events"] - event["n_hit_pred"]
+    # n point의 관측 시간을 분에서 일로 환산한다. 분모가 0이 되지 않도록 하한을 둔다.
     days = max(n * sample_minutes / (60.0 * 24.0), 1e-12)
     return {
         "n_false_alarm_events": int(fa),
@@ -130,10 +151,12 @@ def detection_delay(
 
 
 def _delay_metrics(gt, y_pred, sample_minutes):
+    """GT event별 첫 탐지 시점을 찾아 지연시간을 계산한다."""
     pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     delays: list[float] = []
     missed = 0
     for a0, a1 in gt:
+        # 실제 이상 구간 내부만 탐색하고 첫 예측 hit에서 멈춘다. 시작과 끝을 모두 포함한다.
         hit_idx = None
         for t in range(a0, a1 + 1):
             if pred[t]:
@@ -142,6 +165,7 @@ def _delay_metrics(gt, y_pred, sample_minutes):
         if hit_idx is None:
             missed += 1
             continue
+        # GT 시작부터 첫 탐지까지의 point 수를 분으로 변환한다.
         delays.append((hit_idx - a0) * sample_minutes)
     return {
         "n_gt_events": len(gt),
@@ -155,6 +179,7 @@ def _delay_metrics(gt, y_pred, sample_minutes):
 def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
     """Point/Event/운영 지표를 함께 계산하며 GT와 예측 구간을 재사용한다."""
     point = point_prf(y_true, y_pred)
+    # event 목록과 적중 수를 한 번만 계산하여 Event-F1, FA/day, Detection Delay에서 재사용한다.
     gt, pr = segments(y_true), segments(y_pred)
     event = _event_metrics(gt, pr)
     return {
@@ -168,9 +193,11 @@ def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
 
 
 def pr_auc(y_true: np.ndarray, scores: np.ndarray) -> float | None:
+    """Threshold와 무관하게 anomaly score의 순위 품질을 Average Precision(AP)으로 평가한다."""
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     require_equal_lengths(y_true=y, scores=s)
+    # NaN과 ±inf 위치는 제외한다. 유효한 point에 정상과 이상이 모두 있어야 평가한다.
     ok = np.isfinite(s)
     if ok.sum() < 2 or y[ok].sum() == 0 or (~y[ok]).sum() == 0:
         return None
@@ -186,6 +213,7 @@ def _median_event_length(y_true: np.ndarray) -> int:
 
     이상 구간이 없으면 1을 반환하며, 최소값은 1 point이다.
     """
+    # 시작과 끝 index를 모두 포함하므로 event 길이는 end - start + 1이다.
     lengths = [b - a + 1 for a, b in segments(np.asarray(y_true, dtype=bool))]
     if not lengths:
         return 1
@@ -209,7 +237,10 @@ def score_distribution(
     scores: np.ndarray,
     threshold: float,
 ) -> dict[str, float | None]:
-    """train과 validation score 분포가 크게 어긋나는지 확인하기 위한 간단한 분포 통계를 만든다."""
+    """Anomaly score의 분위수, 최대값, threshold 초과 비율을 계산한다.
+
+    TRAIN과 VALID 등에 같은 함수를 적용하여 score 분포 차이를 확인할 수 있다.
+    """
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     s = s[np.isfinite(s)]
     if s.size == 0:
@@ -221,6 +252,7 @@ def score_distribution(
             "q99": None,
             "max": None,
         }
+    # boolean 배열의 평균은 True의 비율이다. q95는 score의 95번째 백분위수이다.
     return {
         "fraction_above_threshold": float(np.mean(s > float(threshold))),
         "q50": float(np.quantile(s, 0.50)),
@@ -236,19 +268,24 @@ def event_score_diagnostics(
     scores: np.ndarray,
     threshold: float,
 ) -> list[dict[str, float | int | bool | None]]:
-    """각 GT anomaly event마다 score와 전체 score 내 percentile을 진단용으로 계산한다."""
+    """GT event별 score 및 탐지 여부를 진단한다.
+
+    각 event의 최대/평균 score가 전체 유효 score 분포에서 어느 위치에 있는지 확인한다.
+    """
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     require_equal_lengths(y_true=y, scores=s)
     finite_all = np.sort(s[np.isfinite(s)])
 
     def pct(v: float | None) -> float | None:
+        # 정렬된 전체 score 중 v 이하의 비율을 계산한다. 동점도 포함한다 (0~1).
         if v is None or not np.isfinite(v) or finite_all.size == 0:
             return None
         return float(np.searchsorted(finite_all, v, side="right") / finite_all.size)
 
     rows: list[dict[str, float | int | bool | None]] = []
     for event_id, (a, b) in enumerate(segments(y), start=1):
+        # 해당 GT 구간에서 유효한 score만 사용한다. threshold를 넘는 point가 하나라도 있으면 탐지이다.
         ss = s[a : b + 1]
         finite = ss[np.isfinite(ss)]
         if finite.size:
@@ -286,6 +323,9 @@ def vus_pr(
 
     scores는 값이 클수록 이상에 가까운 점수이다.
     예: AutoEncoder reconstruction MSE.
+
+    단일 threshold의 예측 결과가 아니라 연속 anomaly score를 전달한다.
+    공식 패키지가 threshold와 tolerance window를 변화시키며 지표를 계산한다.
     """
     y = np.asarray(y_true, dtype=np.float64).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
@@ -293,6 +333,7 @@ def vus_pr(
     from vus.metrics import get_metrics
     ok = np.isfinite(s)
     vus_window = resolve_vus_window(y, sliding_window)
+    # 유효 score가 너무 적거나 해당 위치에 GT 이상이 없으면 VUS를 미정의로 처리한다.
     if ok.sum() < 8 or int(y[ok].sum()) == 0:
         return {
             "vus_pr": None,
@@ -301,7 +342,8 @@ def vus_pr(
             "vus_roc": None,
             "vus_window": vus_window,
         }
-    # window 기반 모델의 초기 warm-up NaN 때문에 길이가 달라지지 않도록 첫 유효 score로 앞부분을 채운다.
+    # VUS는 GT와 score의 시간축이 유지되어야 하므로 비유한 score를 삭제하지 않는다.
+    # 최초 유효 score 이전은 첫 유효값으로, 이후 NaN/±inf는 직전 유효값으로 채운다.
     s2 = s.copy()
     if not ok.all():
         finite_idx = np.flatnonzero(ok)
@@ -310,12 +352,14 @@ def vus_pr(
         for i in range(first + 1, n):
             if not np.isfinite(s2[i]):
                 s2[i] = s2[i - 1]
-    # VUS 예제와 동일하게 score를 [0, 1] 범위로 min-max 정규화한다. 순위는 변하지 않는다.
+    # VUS 입력 score를 [0, 1]로 min-max 정규화한다. 상수 score는 모두 0으로 둔다.
+    # 이 정규화는 VUS 계산용 복사본에만 적용되며 원래 score와 운영 threshold는 바뀌지 않는다.
     lo, hi = float(np.min(s2)), float(np.max(s2))
     if hi > lo:
         s2 = (s2 - lo) / (hi - lo)
     else:
         s2 = np.zeros_like(s2)
+    # 패키지에 score와 GT, 공통 tolerance window를 전달한다.
     try:
         res = get_metrics(
             s2,
@@ -324,6 +368,7 @@ def vus_pr(
             slidingWindow=vus_window,
         )
     except Exception:
+        # 패키지가 계산하지 못한 지표는 None으로 기록한다.
         return {
             "vus_pr": None,
             "auc_pr": None,
@@ -341,6 +386,7 @@ def vus_pr(
 
 
 def _f(v: Any) -> float | None:
+    """패키지 반환값을 float로 통일하고 변환 불가 또는 NaN이면 None으로 처리한다."""
     try:
         x = float(v)
     except (TypeError, ValueError):
@@ -349,7 +395,10 @@ def _f(v: Any) -> float | None:
 
 
 def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
-    """GT/score의 동일성을 확인하여 재평가에서 오래된 metric 재사용을 방지한다."""
+    """GT와 score의 내용이 같은지 확인하기 위한 SHA-256 해시를 생성한다.
+
+    데이터 타입을 통일하여 배열 내용을 비교하고, window 등 평가 설정은 호출부에서 별도로 확인한다.
+    """
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     require_equal_lengths(y_true=y, scores=s)
@@ -360,7 +409,11 @@ def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
 
 
 def evaluation_slice(finite: np.ndarray) -> slice:
-    """유효 score의 boolean mask에서 초기 warm-up을 제외할 범위를 정한다."""
+    """유효 score의 boolean mask에서 초기 warm-up을 제외할 범위를 정한다.
+
+    첫 유효 score부터 끝까지의 slice를 반환한다. 유효 score가 없으면 전체 범위를 반환한다.
+    예: [False, False, True, True] → slice(2, None)
+    """
     indices = np.flatnonzero(finite)
     return slice(int(indices[0]) if indices.size else 0, None)
 
@@ -381,11 +434,8 @@ def evaluate_valid(
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     scores = np.asarray(scores, dtype=np.float64).reshape(-1)
     n = require_equal_lengths(y_true=y, scores=scores)
-    # np.isfinite: 각 원소가 유한한 실수이면 True, NaN/±inf이면 False.
-    # score가 항상 유한한 것은 아니다. 예:
-    #   - window 모델의 앞부분 warm-up (아직 window가 안 채워져 NaN)
-    #   - 계산 중 0으로 나누기/overflow로 ±inf
-    # 유한하지 않은 위치는 임계값 비교에서 제외한다.
+    # NaN/±inf는 window warm-up 또는 수치 계산에서 발생할 수 있다.
+    # 유효한 score에만 threshold를 적용하고 나머지 위치는 False로 유지한다.
     ok = np.isfinite(scores)
     pred = np.zeros(n, dtype=bool)
     pred[ok] = scores[ok] > float(threshold)
@@ -395,15 +445,18 @@ def evaluate_valid(
     region = evaluation_slice(ok)
     y_e, pred_e, s_e = y[region], pred[region], scores[region]
 
+    # Threshold 기반 탐지 성능과 threshold-independent score 순위 성능을 각각 평가한다.
     binary = binary_metrics(y_e, pred_e, sample_minutes=sample_minutes)
     vus = vus_pr(y_e, s_e, sliding_window=vus_window)
     ap = pr_auc(y_e, s_e)
+    # 모델이 놓친 GT event와 전체 score 분포를 추가로 진단한다.
     score_diag = score_distribution(s_e, threshold)
     event_diag = event_score_diagnostics(y_e, s_e, threshold)
 
     return {
         "primary": {"vus_pr": vus.get("vus_pr")},
         **binary,
+        # PR-AUC는 AP 결과를 우선하고, 미정의이면 VUS 패키지의 AUC-PR을 사용한다.
         "pr_auc": ap if ap is not None else vus.get("auc_pr"),
         "vus": vus,
         "vus_window": vus.get("vus_window"),

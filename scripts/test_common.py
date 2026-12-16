@@ -84,6 +84,25 @@ class CommonRegression(unittest.TestCase):
                     self.assertEqual(op["false_alarms_per_day"], 0.)
                     self.assertIsNone(op["mean_detection_delay_min"])
 
+    def test_event_overlap_includes_endpoints(self):
+        # GT [1, 3]과 예측 [3, 4]는 끝점 하나를 공유하므로 탐지.
+        # 예측 [6, 6]은 어느 GT와도 겹치지 않는다.
+        result = metrics._event_metrics([(1, 3), (8, 9)], [(3, 4), (6, 6)])
+        self.assertEqual(result["n_hit_gt"], 1)
+        self.assertEqual(result["n_hit_pred"], 1)
+        self.assertEqual(result["precision"], 0.5)
+        self.assertEqual(result["recall"], 0.5)
+        self.assertEqual(result["f1"], 0.5)
+
+        # 한 예측 event가 두 GT event와 겹쳐도 hit_pred는 한 번, hit_gt는 두 번 센다.
+        result = metrics._event_metrics([(1, 3), (5, 6)], [(3, 5)])
+        self.assertEqual(result["n_hit_gt"], 2)
+        self.assertEqual(result["n_hit_pred"], 1)
+        self.assertEqual(result["f1"], 1.0)
+
+        # GT 종료 직후 시작하는 예측은 겹치지 않는다.
+        self.assertEqual(metrics._event_metrics([(1, 3)], [(4, 5)])["f1"], 0.0)
+
     def test_event_metrics_empty_prediction_export(self):
         y = np.zeros(8, dtype=bool)
         scores = np.zeros(8)
