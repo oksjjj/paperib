@@ -572,7 +572,8 @@ def _detection_metrics_panel(pred: dict) -> list[Any]:
             },
         ),
         html.Div(
-            "VUS는 threshold-independent score ranking 평가이며, 아래 Event/Point/FA 지표는 현재 threshold 기준입니다.",
+            "VUS는 threshold-independent score ranking 평가이며, 아래 Event/Point/FA 지표는 현재 threshold 기준입니다. "
+            "GT와 예측 이벤트가 모두 없으면 Event P/R/F1은 —(N/A)로 표시합니다.",
             style={"fontSize": "11px", "color": "#64748b", "marginBottom": "8px"},
         ),
         html.Div(

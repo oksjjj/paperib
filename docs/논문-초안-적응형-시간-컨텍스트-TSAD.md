@@ -789,6 +789,7 @@ class imbalance가 심한 anomaly detection에서 score ranking 품질을 보조
 ### Event-F1 및 Event Recall
 
 GT event와 prediction event가 겹치는지 여부를 기준으로 event detection 성능을 평가한다.
+GT event와 예측 event가 모두 없는 경우는 실제 이상 탐지 성능을 평가할 수 없으므로 Event Precision, Recall, F1을 미정의(N/A)로 처리한다. 한쪽에만 event가 존재하는 경우에는 세 지표를 0으로 처리한다. 이상도 예측도 없는 구간의 오탐 여부는 FA/day(0)로 확인한다.
 
 ### Point-wise Precision / Recall / F1
 
@@ -810,6 +811,7 @@ FA/day
 ## 5.4 통계 보고
 
 10개 사업자별 결과를 모두 보고하며 단순 macro mean에만 의존하지 않는다.
+Event 지표의 N/A는 평균 등 수치 집계에서 제외하고, 유효한 사업자 수를 함께 보고한다. 모델 간 paired 비교는 비교하는 두 모델의 지표가 모두 정의된 사업자에 한해 수행한다.
 
 최종 표에는 다음 통계를 포함한다.
 

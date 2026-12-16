@@ -45,11 +45,12 @@ def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
     }
 
 
-def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
+def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int | None]:
     """Event 단위 Precision/Recall/F1을 계산한다.
 
     GT 이상구간과 예측구간이 한 점이라도 겹치면 해당 event를 탐지한 것으로 본다.
     Point-adjustment처럼 GT 전체 구간을 자동으로 예측으로 채우지는 않는다.
+    GT와 예측 event가 모두 없으면 탐지 성능을 평가할 수 없어 P/R/F1을 None으로 반환한다.
     """
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
@@ -57,12 +58,12 @@ def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
     return _event_metrics(segments(y_true), segments(y_pred))
 
 
-def _event_metrics(gt, pr):
+def _event_metrics(gt, pr) -> dict[str, float | int | None]:
     if not gt and not pr:
         return {
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0,
+            "precision": None,
+            "recall": None,
+            "f1": None,
             "n_gt_events": 0,
             "n_pred_events": 0,
             "n_hit_gt": 0,
@@ -76,8 +77,8 @@ def _event_metrics(gt, pr):
     for b0, b1 in pr:
         if any(not (a1 < b0 or a0 > b1) for a0, a1 in gt):
             hit_pred += 1
-    prec = hit_pred / len(pr) if pr else (1.0 if not gt else 0.0)
-    rec = hit_gt / len(gt) if gt else (1.0 if not pr else 0.0)
+    prec = hit_pred / len(pr) if pr else 0.0
+    rec = hit_gt / len(gt) if gt else 0.0
     f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
     return {
         "precision": float(prec),

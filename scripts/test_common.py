@@ -59,6 +59,54 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(result["operational"]["n_missed"], 1)
         self.assertEqual(result["operational"], {**metrics.false_alarms_per_day(y, pred), **metrics.detection_delay(y, pred)})
 
+    def test_event_metrics_empty_and_nonempty(self):
+        for y, pred, expected in (
+            ([0, 0], [0, 0], (None, None, None, 0, 0, 0, 0)),
+            ([0, 0], [0, 1], (0., 0., 0., 0, 1, 0, 0)),
+            ([0, 1], [0, 0], (0., 0., 0., 1, 0, 0, 0)),
+            ([0, 1], [0, 1], (1., 1., 1., 1, 1, 1, 1)),
+            ([1, 0], [0, 1], (0., 0., 0., 1, 1, 0, 0)),
+        ):
+            with self.subTest(y=y, pred=pred):
+                y, pred = np.array(y, bool), np.array(pred, bool)
+                bundle = metrics.binary_metrics(y, pred)
+                event = bundle["event"]
+                self.assertEqual(event, metrics.event_f1(y, pred))
+                keys = ("precision", "recall", "f1", "n_gt_events",
+                        "n_pred_events", "n_hit_gt", "n_hit_pred")
+                self.assertEqual(tuple(event[k] for k in keys), expected)
+                op = bundle["operational"]
+                self.assertEqual(op["n_false_alarm_events"], expected[4] - expected[6])
+                self.assertEqual(op, {**metrics.false_alarms_per_day(y, pred),
+                                      **metrics.detection_delay(y, pred)})
+                if expected[3] == expected[4] == 0:
+                    self.assertEqual(op["false_alarms_per_day"], 0.)
+                    self.assertIsNone(op["mean_detection_delay_min"])
+
+    def test_event_metrics_empty_prediction_export(self):
+        y = np.zeros(8, dtype=bool)
+        scores = np.zeros(8)
+        times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
+        vus = {"vus_pr": None, "auc_pr": None, "r_auc_pr": None, "vus_roc": None, "vus_window": 1}
+        with patch.object(metrics, "vus_pr", return_value=vus):
+            bundle = metrics.evaluate_valid(y, scores, 1.)
+        payload = predictions.prediction_payload(
+            plmn="P0480", source="hour_ae_valid", model="hour_ae",
+            run_name="test", eval_split="valid", times=times, scores=scores,
+            threshold=1., threshold_method="test", feature_columns=["M971"],
+            split={}, bundle=bundle,
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(predictions.save_prediction(payload, Path(folder)))
+            exported = predictions.read_json(path)["metrics"]
+        for name in ("event_precision", "event_recall", "event_f1"):
+            self.assertIn(name, exported)
+            self.assertIsNone(exported[name])
+        self.assertEqual(exported["n_gt_events"], 0)
+        self.assertEqual(exported["n_pred_events"], 0)
+        self.assertEqual(exported["false_alarms_per_day"], 0.)
+        self.assertEqual(exported["f1"], 0.)
+
     def test_point_prf_zero_denominator(self):
         perfect = metrics.point_prf(np.array([0, 1]), np.array([0, 1]))
         self.assertEqual((perfect["precision"], perfect["recall"], perfect["f1"]), (1., 1., 1.))

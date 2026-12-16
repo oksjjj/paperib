@@ -528,9 +528,10 @@ def main() -> None:
             rows.extend(plmn_rows)
             print(f"\n[{plmn}]")
             for r in plmn_rows:
+                event_f1 = "N/A" if r["event_f1"] is None else f"{r['event_f1']:.4f}"
                 print(
                     f"  {r['label']:<30} "
-                    f"Event-F1={r['event_f1']:.4f} "
+                    f"Event-F1={event_f1} "
                     f"Point-F1={r['f1']:.4f} "
                     f"P={r['precision']:.4f} R={r['recall']:.4f} "
                     f"일평균오탐={r['false_alarms_per_day']:.3f}"
