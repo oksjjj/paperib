@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """raw CSV가 변경된 뒤 공통 IB 데이터 캐시와 PLMN 순위를 다시 만드는 스크립트.
 
-data/ib_data/raw 아래의 CSV를 한 번씩 읽어 다음 산출물을 만든다.
+data/raw 아래의 CSV를 한 번씩 읽어 다음 산출물을 만든다.
 
-- data/ib_data/cache/{PLMN}.pkl
-- data/ib_data/labels/plmn_rank.csv
-- data/ib_data/cache/plmn_rank.signature
+- data/cache/{PLMN}.pkl
+- data/labels/plmn_rank.csv
+- data/cache/plmn_rank.signature
 
 core/features.py의 PAPER_PLMNS에 정의된 10개 사업자만 캐시한다.
 기존 캐시는 자동 삭제하지 않는다.

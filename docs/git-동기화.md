@@ -4,9 +4,9 @@
 
 | 경로 | 내용 |
 |------|------|
-| `data/ib_data/raw/masked_*.csv` | paper 10 PLMN만 · `P####` / `M###` ID |
-| `data/ib_data/labels/*_labels.json` | 사람 라벨 |
-| `data/ib_data/predictions/*.json` | 모델 예측 + valid 메트릭 |
+| `data/raw/masked_*.csv` | paper 10 PLMN만 · `P####` / `M###` ID |
+| `data/labels/*_labels.json` | 사람 라벨 |
+| `data/predictions/*.json` | 모델 예측 + valid 메트릭 |
 | `results/**/*.json`, `*.csv` | HP 스윕·요약 지표 |
 | `core/`, `models/`, `evaluation/`, `ui/`, `scripts/`, `docs/` | 코드·문서 |
 
@@ -15,11 +15,11 @@
 | 경로 | 이유 |
 |------|------|
 | `*_mapping.txt` | masked ↔ 원본명 역매핑 |
-| `data/ib_data/_local_raw_full/` | 전체 사업자 raw |
+| `data/_local_raw_full/` | 전체 사업자 raw |
 | `*.pt` / 모델 checkpoint 디렉터리 | 가중치 (용량) |
-| `data/ib_data/cache/*.pkl` | 로컬 공통 캐시 (`scripts/build_ib_cache.py`로 재생성) |
+| `data/cache/*.pkl` | 로컬 공통 캐시 (`scripts/build_ib_cache.py`로 재생성) |
 
-논문 대상 비식별화 CSV는 사용자가 미리 준비하여 `data/ib_data/raw/`에 배치한다. Cache만 필요에 따라 재생성한다.
+논문 대상 비식별화 CSV는 사용자가 미리 준비하여 `data/raw/`에 배치한다. Cache만 필요에 따라 재생성한다.
 
 ## push 후 빌드가 도는 이유 · 끄는 방법
 

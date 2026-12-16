@@ -193,7 +193,7 @@ def main() -> None:
 
         check("raw PLMN 데이터 로드", _data_load)
     else:
-        print("[건너뜀] raw PLMN 데이터 로드: data/ib_data/raw/*.csv 없음")
+        print("[건너뜀] raw PLMN 데이터 로드: data/raw/*.csv 없음")
 
     print("\n모든 스모크 테스트를 통과했습니다.")
 

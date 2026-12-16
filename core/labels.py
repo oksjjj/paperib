@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-LABEL_DIR = REPO / "data" / "ib_data" / "labels"
+LABEL_DIR = REPO / "data" / "labels"
 
 
 def label_path(plmn: str) -> Path:

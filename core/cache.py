@@ -10,10 +10,10 @@ from pathlib import Path
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-IB_DATA_DIR = REPO / "data" / "ib_data"
-DATA_DIR = IB_DATA_DIR / "raw"
-CACHE_DIR = IB_DATA_DIR / "cache"
-LABEL_DIR = IB_DATA_DIR / "labels"
+DATA_ROOT = REPO / "data"
+DATA_DIR = DATA_ROOT / "raw"
+CACHE_DIR = DATA_ROOT / "cache"
+LABEL_DIR = DATA_ROOT / "labels"
 
 RANK_CACHE_PATH = LABEL_DIR / "plmn_rank.csv"
 RANK_SIGNATURE_PATH = CACHE_DIR / "plmn_rank.signature"

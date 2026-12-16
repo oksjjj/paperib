@@ -107,7 +107,7 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
     # 개별 branch도 기존 전체 이상 이벤트 GT를 사용한다(유형별 GT 평가는 아님).
     y = human_anomaly_mask(prep["df"], load_labels(plmn).get("labels")).astype(bool)
     vus_window = resolve_vus_window(y[a:b], None)
-    pred_dir = ROOT / "data/ib_data/predictions"
+    pred_dir = ROOT / "data/predictions"
     pred_dir.mkdir(parents=True, exist_ok=True)
     branches = (
         ("dual_temporal_ae", temporal_z, temporal_mse, ["M971"], temporal_art),

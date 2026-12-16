@@ -18,7 +18,7 @@ import pandas as pd
 from core.metrics import evaluate_valid
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-PRED_DIR = os.path.join(_REPO, "data", "ib_data", "predictions")
+PRED_DIR = os.path.join(_REPO, "data", "predictions")
 
 
 def _mask_to_labels(

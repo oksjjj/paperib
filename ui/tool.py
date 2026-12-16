@@ -57,9 +57,9 @@ _KST_PARSE_FMTS = (
 )
 
 DATA_DIR = str(CORE_DATA_DIR)
-IB_DATA_DIR = str(CORE_DATA_DIR.parent)
+DATA_ROOT = str(CORE_DATA_DIR.parent)
 LABEL_DIR = str(CORE_LABEL_DIR)
-PRED_DIR = os.path.join(IB_DATA_DIR, "predictions")
+PRED_DIR = os.path.join(DATA_ROOT, "predictions")
 RANK_CACHE_PATH = str(CORE_RANK_CACHE_PATH)
 CACHE_DIR = str(CORE_CACHE_DIR)
 

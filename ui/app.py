@@ -12,7 +12,7 @@
     python scripts/build_ib_cache.py
     python ui/app.py
 
-전처리는 data/ib_data/labels/*_labels.json을 수정하지 않습니다.
+전처리는 data/labels/*_labels.json을 수정하지 않습니다.
 """
 
 from __future__ import annotations

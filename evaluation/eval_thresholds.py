@@ -39,8 +39,8 @@ from core.metrics import detection_delay, event_f1, false_alarms_per_day, point_
 from core.predictions import read_json
 from models.pointae import build_point_autoencoder_from_state, reconstruction_mse
 
-PRED_DIR = ROOT / "data" / "ib_data" / "predictions"
-LABEL_DIR = ROOT / "data" / "ib_data" / "labels"
+PRED_DIR = ROOT / "data" / "predictions"
+LABEL_DIR = ROOT / "data" / "labels"
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 RESULT_DIR = ROOT / "results"
 

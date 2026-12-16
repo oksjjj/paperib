@@ -11,5 +11,5 @@ results/
     └── valid_metrics.json
 ```
 
-예측 시계열 전체는 `data/ib_data/predictions/*.json`.
-라벨은 `data/ib_data/labels/*_labels.json`.
+예측 시계열 전체는 `data/predictions/*.json`.
+라벨은 `data/labels/*_labels.json`.

@@ -35,7 +35,7 @@ import torch
 
 REPO = Path(__file__).resolve().parents[2]
 MODEL_DIR = REPO / "models" / "clusterae" / "model"
-PRED_DIR = REPO / "data" / "ib_data" / "predictions"
+PRED_DIR = REPO / "data" / "predictions"
 
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))

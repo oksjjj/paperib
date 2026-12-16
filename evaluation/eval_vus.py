@@ -33,8 +33,8 @@ from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import vus_pr
 from core.predictions import read_json
 
-PRED_DIR = ROOT / "data" / "ib_data" / "predictions"
-LABEL_DIR = ROOT / "data" / "ib_data" / "labels"
+PRED_DIR = ROOT / "data" / "predictions"
+LABEL_DIR = ROOT / "data" / "labels"
 RESULT_DIR = ROOT / "results"
 
 from core.features import PAPER_PLMNS

@@ -57,7 +57,7 @@ def run(plmn, cfg, eval_test=False):
     y = human_anomaly_mask(prep["df"], load_labels(plmn).get("labels")).astype(bool)
     window = resolve_vus_window(y[a:b], None)
     threshold = float(cfg.threshold_sigma)
-    pred_dir = ROOT / "data/ib_data/predictions"
+    pred_dir = ROOT / "data/predictions"
     pred_dir.mkdir(parents=True, exist_ok=True)
     for name, lo, hi in (("valid", a, b), ("test", b, len(y))):
         if name == "test" and not eval_test:
