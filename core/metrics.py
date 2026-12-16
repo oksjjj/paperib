@@ -184,11 +184,19 @@ def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
     # event 목록과 적중 수를 한 번만 계산하여 Event-F1, FA/day, Detection Delay에서 재사용한다.
     gt, pr = segments(y_true), segments(y_pred)
     event = _event_metrics(gt, pr)
+    # operational dict 안의 **는 "dict 풀어서 키-값을 여기에 합친다"는 파이썬 문법이다.
+    #   정의부 **kwargs(인자를 dict로 모음)와 달리, 여기서는 호출/리터럴 쪽 unpack이다.
+    #   예: {**{"a": 1}, **{"b": 2}} → {"a": 1, "b": 2}
+    # _false_alarm_metrics → FA 개수, 관측 일수, 일평균 오탐(FA/day)
+    # _delay_metrics       → GT 이벤트 탐지 지연(분) 통계
+    # 두 dict의 키가 겹치지 않으므로 한 operational 묶음으로 합쳐도 안전하다.
     return {
         "point": point,
         "event": event,
         "operational": {
-            **_false_alarm_metrics(len(np.asarray(y_true).reshape(-1)), event, sample_minutes),
+            **_false_alarm_metrics(
+                len(np.asarray(y_true).reshape(-1)), event, sample_minutes
+            ),
             **_delay_metrics(gt, y_pred, sample_minutes),
         },
     }
