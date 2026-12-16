@@ -294,6 +294,11 @@ def event_score_diagnostics(
         # 정렬된 전체 score 중 v 이하의 비율을 계산한다. 동점도 포함한다 (0~1).
         if v is None or not np.isfinite(v) or finite_all.size == 0:
             return None
+        # np.searchsorted()는 정렬된 배열에 v를 삽입할 위치(인덱스)를 찾는다.
+        # side="right"는 v와 같은 값이 있으면 그 값들의 오른쪽 위치를 반환하므로
+        # 반환된 인덱스는 v 이하인 score의 개수와 같다.
+        # 예: finite_all = [0.1, 0.2, 0.2, 0.4], v = 0.2
+        # 삽입 위치는 3이고, 전체 4개 중 3개가 v 이하이므로 3 / 4 = 0.75이다.
         return float(np.searchsorted(finite_all, v, side="right") / finite_all.size)
 
     rows: list[dict[str, float | int | bool | None]] = []
