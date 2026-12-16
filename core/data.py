@@ -1,12 +1,13 @@
 """UI와 독립적인 연구용 데이터 로딩 및 시간순 분할 유틸리티.
 
 이 파일은 모델 학습·평가·UI가 함께 사용하는 데이터 접근의 canonical 공통 계층이다.
-raw CSV 로딩, cache 조회, 시간순 분할과 모델용 전처리만 제공한다.
+raw CSV 로딩, cache 조회, 시간축 길이 검사, 시간순 분할과 모델용 전처리를 제공한다.
 signature, 경로, 순위 계산 및 cache 관리 기능은 core/cache.py, 화면 경계 계산은 ui/tool.py에 둔다.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sized
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,15 @@ from core.features import metric_columns
 
 DEFAULT_TRAIN_RATIO = 0.6
 DEFAULT_VALID_RATIO = 0.2
+
+
+def require_equal_lengths(**series: Sized) -> int:
+    """동일한 시간축의 배열 길이를 확인한다. 불일치하면 데이터를 자르지 않고 오류를 발생시킨다."""
+    lengths = {name: len(values) for name, values in series.items()}
+    if len(set(lengths.values())) != 1:
+        detail = ", ".join(f"{name}={length}" for name, length in lengths.items())
+        raise ValueError(f"시계열 길이가 다릅니다: {detail}")
+    return next(iter(lengths.values()))
 
 
 def load_plmn(

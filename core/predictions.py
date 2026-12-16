@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from core.cache import PRED_DIR
+from core.data import require_equal_lengths
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -44,6 +45,9 @@ def mask_to_labels(
 ) -> list[dict[str, Any]]:
     """point mask를 prediction JSON의 range label 목록으로 변환한다."""
     t = pd.to_datetime(pd.Series(times), utc=True)
+    mask = np.asarray(mask, dtype=bool).reshape(-1)
+    scores = np.asarray(scores, dtype=np.float64).reshape(-1)
+    require_equal_lengths(times=t, mask=mask, scores=scores)
     items: list[dict[str, Any]] = []
     for i, (a, b) in enumerate(segments(mask), start=1):
         ss = np.asarray(scores[a : b + 1], dtype=np.float64)

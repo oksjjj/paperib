@@ -59,6 +59,44 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(result["operational"]["n_missed"], 1)
         self.assertEqual(result["operational"], {**metrics.false_alarms_per_day(y, pred), **metrics.detection_delay(y, pred)})
 
+    def test_mismatched_lengths(self):
+        y = np.array([0, 1, 0], dtype=bool)
+        short = np.array([0., 1.])
+        for name, fn in (
+            ("point_prf", lambda: metrics.point_prf(y, short)),
+            ("event_f1", lambda: metrics.event_f1(y, short)),
+            ("false_alarms_per_day", lambda: metrics.false_alarms_per_day(y, short)),
+            ("detection_delay", lambda: metrics.detection_delay(y, short)),
+            ("binary_metrics", lambda: metrics.binary_metrics(y, short)),
+            ("pr_auc", lambda: metrics.pr_auc(y, short)),
+            ("event_score_diagnostics", lambda: metrics.event_score_diagnostics(y, short, 1.)),
+            ("vus_pr", lambda: metrics.vus_pr(y, short)),
+            ("evaluate_valid", lambda: metrics.evaluate_valid(y, short, 1.)),
+            ("evaluation_input_signature", lambda: metrics.evaluation_input_signature(y, short)),
+        ):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, r"시계열 길이가 다릅니다:.*=3.*=2"):
+                    fn()
+
+        times = pd.date_range("2026-01-01", periods=3, freq="5min", tz="UTC")
+        with self.assertRaisesRegex(ValueError, r"times=3.*scores=2"):
+            predictions.mask_to_labels(times, y, short, "test")
+        with self.assertRaisesRegex(ValueError, r"times=3.*scores=2"):
+            eval_vus._score_series({"score_series": {
+                "times": [t.isoformat() for t in times], "scores": short.tolist(),
+            }})
+
+    def test_warmup_length_preserved(self):
+        y = np.array([0, 1, 0, 1], dtype=bool)
+        scores = np.array([np.nan, 2., 0., 3.])
+        mock_vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 1}
+        with patch.object(metrics, "vus_pr", return_value=mock_vus) as evaluate:
+            result = metrics.evaluate_valid(y, scores, 1.)
+        self.assertEqual(result["n_eval"], 3)
+        np.testing.assert_array_equal(evaluate.call_args.args[0], y[1:])
+        np.testing.assert_array_equal(evaluate.call_args.args[1], scores[1:])
+        self.assertEqual(result["evaluation_input_signature"], metrics.evaluation_input_signature(y, scores))
+
     def test_prediction_and_vus_reuse(self):
         times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
         y = np.array([False, True, True, False, False, False, False, False])

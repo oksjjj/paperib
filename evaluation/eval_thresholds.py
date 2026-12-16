@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.data import prepare_unlabeled_base
+from core.data import prepare_unlabeled_base, require_equal_lengths
 from core.labels import anomaly_mask_for_times, load_labels, label_path
 from core.cache import PRED_DIR, data_signature
 from core.metrics import binary_metrics
@@ -322,8 +322,7 @@ def _evaluate_prediction(
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     raw = np.asarray(raw_mse, dtype=np.float64).reshape(-1)
     ctx = np.asarray(context_ids, dtype=np.int16).reshape(-1)
-    n = min(len(y), len(raw), len(ctx))
-    y, raw, ctx = y[:n], raw[:n], ctx[:n]
+    n = require_equal_lengths(y_true=y, raw_mse=raw, context_ids=ctx)
 
     pred = np.zeros(n, dtype=bool)
     finite = np.isfinite(raw)
@@ -383,12 +382,9 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         dtype=np.float64,
     )
     context_ids = np.asarray(ss.get("context_ids") or [], dtype=np.int16)
-    n = min(len(times), len(raw_mse), len(context_ids))
+    n = require_equal_lengths(times=times, raw_mse=raw_mse, context_ids=context_ids)
     if n == 0:
         raise ValueError(f"{pred_path.name}: raw score/context 시계열이 없습니다")
-    times = times[:n]
-    raw_mse = raw_mse[:n]
-    context_ids = context_ids[:n]
 
     label_doc = load_labels(plmn)
     y = anomaly_mask_for_times(times, label_doc.get("labels"))

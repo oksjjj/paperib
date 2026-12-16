@@ -18,16 +18,14 @@ import numpy as np
 from sklearn.metrics import average_precision_score
 
 from core.features import SAMPLE_MINUTES
-
-
+from core.data import require_equal_lengths
 from core.predictions import segments
 
 
 def point_prf(y_true: np.ndarray, y_pred: np.ndarray, *, epsilon: float = 0.0) -> dict[str, float | int]:
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
-    n = min(len(y_true), len(y_pred))
-    y_true, y_pred = y_true[:n], y_pred[:n]
+    require_equal_lengths(y_true=y_true, y_pred=y_pred)
     tp = int((y_true & y_pred).sum())
     fp = int((~y_true & y_pred).sum())
     fn = int((y_true & ~y_pred).sum())
@@ -52,6 +50,9 @@ def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
     GT 이상구간과 예측구간이 한 점이라도 겹치면 해당 event를 탐지한 것으로 본다.
     Point-adjustment처럼 GT 전체 구간을 자동으로 예측으로 채우지는 않는다.
     """
+    y_true = np.asarray(y_true, dtype=bool).reshape(-1)
+    y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
+    require_equal_lengths(y_true=y_true, y_pred=y_pred)
     return _event_metrics(segments(y_true), segments(y_pred))
 
 
@@ -120,6 +121,9 @@ def detection_delay(
     끝까지 탐지되지 않은 event는 평균 지연시간 계산에서는 제외하고,
     놓친 event 수는 n_missed로 따로 기록한다.
     """
+    y_true = np.asarray(y_true, dtype=bool).reshape(-1)
+    y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
+    require_equal_lengths(y_true=y_true, y_pred=y_pred)
     return _delay_metrics(segments(y_true), y_pred, sample_minutes)
 
 
@@ -148,10 +152,11 @@ def _delay_metrics(gt, y_pred, sample_minutes):
 
 def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
     """Point/Event/운영 지표를 함께 계산하며 GT와 예측 구간을 재사용한다."""
+    point = point_prf(y_true, y_pred)
     gt, pr = segments(y_true), segments(y_pred)
     event = _event_metrics(gt, pr)
     return {
-        "point": point_prf(y_true, y_pred),
+        "point": point,
         "event": event,
         "operational": {
             **_false_alarm_metrics(len(np.asarray(y_true).reshape(-1)), event, sample_minutes),
@@ -163,8 +168,7 @@ def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
 def pr_auc(y_true: np.ndarray, scores: np.ndarray) -> float | None:
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
-    n = min(len(y), len(s))
-    y, s = y[:n], s[:n]
+    require_equal_lengths(y_true=y, scores=s)
     ok = np.isfinite(s)
     if ok.sum() < 2 or y[ok].sum() == 0 or (~y[ok]).sum() == 0:
         return None
@@ -233,8 +237,7 @@ def event_score_diagnostics(
     """각 GT anomaly event마다 score와 전체 score 내 percentile을 진단용으로 계산한다."""
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
-    n = min(len(y), len(s))
-    y, s = y[:n], s[:n]
+    require_equal_lengths(y_true=y, scores=s)
     finite_all = np.sort(s[np.isfinite(s)])
 
     def pct(v: float | None) -> float | None:
@@ -282,12 +285,10 @@ def vus_pr(
     scores는 값이 클수록 이상에 가까운 점수이다.
     예: AutoEncoder reconstruction MSE.
     """
-    from vus.metrics import get_metrics
-
     y = np.asarray(y_true, dtype=np.float64).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
-    n = min(len(y), len(s))
-    y, s = y[:n], s[:n]
+    n = require_equal_lengths(y_true=y, scores=s)
+    from vus.metrics import get_metrics
     ok = np.isfinite(s)
     vus_window = resolve_vus_window(y, sliding_window)
     if ok.sum() < 8 or int(y[ok].sum()) == 0:
@@ -349,6 +350,7 @@ def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
     """GT/score의 동일성을 확인하여 재평가에서 오래된 metric 재사용을 방지한다."""
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
+    require_equal_lengths(y_true=y, scores=s)
     digest = sha256()
     digest.update(y.tobytes())
     digest.update(s.tobytes())
@@ -370,8 +372,7 @@ def evaluate_valid(
     """
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     scores = np.asarray(scores, dtype=np.float64).reshape(-1)
-    n = min(len(y), len(scores))
-    y, scores = y[:n], scores[:n]
+    n = require_equal_lengths(y_true=y, scores=scores)
     ok = np.isfinite(scores)
     pred = np.zeros(n, dtype=bool)
     pred[ok] = scores[ok] > float(threshold)

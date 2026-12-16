@@ -35,7 +35,7 @@ from plotly.subplots import make_subplots
 from core.features import PAPER_PLMNS, metric_columns, SAMPLE_MINUTES
 from core.labels import anomaly_mask_for_times, load_labels as core_load_labels, label_path as core_label_path
 
-from core.data import load_plmn as core_load_plmn, split_indices, DEFAULT_TRAIN_RATIO, DEFAULT_VALID_RATIO
+from core.data import load_plmn as core_load_plmn, split_indices, DEFAULT_TRAIN_RATIO, DEFAULT_VALID_RATIO, require_equal_lengths
 from core.metrics import point_prf
 from core.predictions import segments
 from core.cache import (
@@ -814,8 +814,7 @@ def compute_detection_metrics(
     """현재 threshold에서 point-wise와 point-adjusted precision/recall/F1을 계산한다."""
     score = np.asarray(score, dtype=np.float64).reshape(-1)
     y = np.asarray(y_true, dtype=bool).reshape(-1)
-    n = min(len(score), len(y))
-    score, y = score[:n], y[:n]
+    n = require_equal_lengths(y_true=y, scores=score)
     out: dict[str, Any] = {
         "threshold": threshold,
         "n_scored": int(np.isfinite(score).sum()),
@@ -855,8 +854,7 @@ def best_f1_thresholds(
     """한 threshold grid에서 point-F1과 PA-F1 oracle을 함께 찾는다."""
     score = np.asarray(score, dtype=np.float64).reshape(-1)
     y = np.asarray(y_true, dtype=bool).reshape(-1)
-    n = min(len(score), len(y))
-    score, y = score[:n], y[:n]
+    require_equal_lengths(y_true=y, scores=score)
     ok = np.isfinite(score)
     keys = ("point", "point_adjust")
     if not ok.any() or not y[ok].any():
@@ -1017,10 +1015,9 @@ def compute_vus_paper_metrics(
     """현재 score와 label로 VUS/Event/운영 metric을 실시간 계산한다."""
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
-    n = min(len(y), len(s))
+    n = require_equal_lengths(y_true=y, scores=s)
     if n == 0:
         return None
-    y, s = y[:n], s[:n]
     thr = float(threshold)
     if not higher_is_anomaly:
         s = -s
@@ -1204,9 +1201,12 @@ def mask_to_pred_labels(
     """boolean anomaly mask를 UI에서 그릴 연속 prediction segment 목록으로 변환한다."""
     mask = np.asarray(mask, dtype=bool).reshape(-1)
     times = pd.to_datetime(pd.Series(times), utc=True)
-    n = min(len(mask), len(times))
+    require_equal_lengths(times=times, mask=mask)
+    if scores is not None:
+        scores = np.asarray(scores, dtype=np.float64).reshape(-1)
+        require_equal_lengths(times=times, scores=scores)
     items: list[dict[str, Any]] = []
-    for i, end in segments(mask[:n]):
+    for i, end in segments(mask):
         j = end + 1
         seg_score = None
         if scores is not None:
@@ -1635,7 +1635,8 @@ def _ensure_score_index(predictions: dict[str, Any] | None) -> dict[str, Any] | 
     ss = predictions.get("score_series") or {}
     times_raw = ss.get("times") or []
     scores_raw = ss.get("scores") or []
-    if not times_raw or not scores_raw:
+    require_equal_lengths(times=times_raw, scores=scores_raw)
+    if not times_raw:
         predictions["_score_index"] = {"ns": np.array([], dtype=np.int64), "scores": np.array([], dtype=np.float64)}
         return predictions["_score_index"]
     times = pd.to_datetime(times_raw, utc=True, errors="coerce")

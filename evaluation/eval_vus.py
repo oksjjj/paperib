@@ -31,6 +31,7 @@ if str(ROOT) not in sys.path:
 
 from core.labels import anomaly_mask_for_times, load_labels, label_path
 from core.cache import PRED_DIR
+from core.data import require_equal_lengths
 from core.metrics import evaluation_input_signature, resolve_vus_window, vus_pr
 from core.predictions import read_json
 
@@ -54,12 +55,12 @@ def _score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:
     ss = doc.get("score_series") or {}
     times = ss.get("times") or []
     scores = ss.get("scores") or []
-    if not times or not scores:
+    require_equal_lengths(times=times, scores=scores)
+    if not times:
         raise ValueError("score_series.times/scores가 없습니다")
-    n = min(len(times), len(scores))
-    t = pd.to_datetime(times[:n], utc=True)
+    t = pd.to_datetime(times, utc=True)
     s = np.asarray(
-        [np.nan if x is None else float(x) for x in scores[:n]],
+        [np.nan if x is None else float(x) for x in scores],
         dtype=np.float64,
     )
     return t, s
