@@ -59,6 +59,14 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(result["operational"]["n_missed"], 1)
         self.assertEqual(result["operational"], {**metrics.false_alarms_per_day(y, pred), **metrics.detection_delay(y, pred)})
 
+    def test_point_prf_zero_denominator(self):
+        perfect = metrics.point_prf(np.array([0, 1]), np.array([0, 1]))
+        self.assertEqual((perfect["precision"], perfect["recall"], perfect["f1"]), (1., 1., 1.))
+        for y, pred in (([0, 0], [0, 0]), ([0, 1], [0, 0]), ([0, 0], [0, 1]), ([], [])):
+            with self.subTest(y=y, pred=pred):
+                result = metrics.point_prf(np.array(y), np.array(pred))
+                self.assertEqual((result["precision"], result["recall"], result["f1"]), (0., 0., 0.))
+
     def test_mismatched_lengths(self):
         y = np.array([0, 1, 0], dtype=bool)
         short = np.array([0., 1.])

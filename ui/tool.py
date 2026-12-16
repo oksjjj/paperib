@@ -750,7 +750,7 @@ def paper_metrics_from_ib_saved(
 
 
 def _point_metrics(pred: np.ndarray, actual: np.ndarray) -> dict[str, float]:
-    point = point_prf(actual, pred, epsilon=1e-12)
+    point = point_prf(actual, pred)
     return {
         "precision": point["precision"], "recall": point["recall"], "f1": point["f1"],
         **{key.upper(): point[key] for key in ("tp", "tn", "fp", "fn")},

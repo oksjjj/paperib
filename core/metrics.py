@@ -22,7 +22,8 @@ from core.data import require_equal_lengths
 from core.predictions import segments
 
 
-def point_prf(y_true: np.ndarray, y_pred: np.ndarray, *, epsilon: float = 0.0) -> dict[str, float | int]:
+def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
+    """Point 단위 Precision/Recall/F1. 분모가 0이면 해당 지표를 0으로 반환한다."""
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     require_equal_lengths(y_true=y_true, y_pred=y_pred)
@@ -30,9 +31,9 @@ def point_prf(y_true: np.ndarray, y_pred: np.ndarray, *, epsilon: float = 0.0) -
     fp = int((~y_true & y_pred).sum())
     fn = int((y_true & ~y_pred).sum())
     tn = int((~y_true & ~y_pred).sum())
-    prec = tp / (tp + fp + epsilon) if (tp + fp) else 0.0
-    rec = tp / (tp + fn + epsilon) if (tp + fn) else 0.0
-    f1 = 2 * prec * rec / (prec + rec + epsilon) if (prec + rec) else 0.0
+    prec = tp / (tp + fp) if (tp + fp) else 0.0
+    rec = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
     return {
         "precision": float(prec),
         "recall": float(rec),
