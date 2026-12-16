@@ -391,13 +391,17 @@ def vus_pr(
         s2 = (s2 - lo) / (hi - lo)
     else:
         s2 = np.zeros_like(s2)
-    # 패키지에 score와 GT, 공통 tolerance window를 전달한다.
+    # get_metrics()는 공식 VUS 패키지에서 제공하는 평가 함수이다.
+    # 여러 score threshold에서 Precision, Recall, TPR, FPR 등을 계산하여
+    # 일반 AUC, Range-AUC, VUS 등 다양한 평가 지표를 딕셔너리로 반환한다.
+    # VUS는 threshold뿐 아니라 tolerance window도 0부터 vus_window까지 변화시키며
+    # 각 window에서 계산한 Range-AUC를 평균하여 구한다.
     try:
         res = get_metrics(
-            s2,
-            y.astype(int),
-            metric="all",
-            slidingWindow=vus_window,
+            s2,                       # [0, 1]로 정규화한 anomaly score (클수록 이상)
+            y.astype(int),            # 시점별 GT label (0: 정상, 1: 이상)
+            metric="all",             # 패키지가 제공하는 모든 평가 지표 계산
+            slidingWindow=vus_window, # Range-AUC의 window 길이 및 VUS의 최대 window 길이(point 단위)
         )
     except Exception:
         # 패키지가 계산하지 못한 지표는 None으로 기록한다.
