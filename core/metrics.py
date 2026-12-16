@@ -436,16 +436,27 @@ def _f(v: Any) -> float | None:
 
 
 def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
-    """GT와 score의 내용이 같은지 확인하기 위한 SHA-256 해시를 생성한다.
+    """GT와 anomaly score를 하나의 SHA-256 해시값으로 표현한다.
 
-    데이터 타입을 통일하여 배열 내용을 비교하고, window 등 평가 설정은 호출부에서 별도로 확인한다.
+    기존 평가 결과를 저장할 때 이 해시값도 함께 저장한다.
+    재평가 시 현재 해시값과 비교하여 GT 또는 score가 변경되었는지 확인한다.
+    해시값과 VUS window 등 재사용 조건이 같으면 기존 VUS 결과를 재사용할 수 있다.
     """
+    # 입력 배열의 자료형을 각각 bool과 float64로 통일하고 1차원으로 변환한다.
+    # 예: GT [0, 1]과 [False, True]를 같은 bool 배열로 취급한다.
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(scores, dtype=np.float64).reshape(-1)
     require_equal_lengths(y_true=y, scores=s)
+
+    # SHA-256 해시 객체를 생성한다.
     digest = sha256()
+    # tobytes()는 배열의 값을 저장된 순서대로 바이트로 변환한다.
+    # update()를 연속으로 호출하면 GT의 바이트 뒤에 score의 바이트가 이어져
+    # 두 배열의 값을 하나의 해시를 계산하는 데 사용한다.
     digest.update(y.tobytes())
     digest.update(s.tobytes())
+
+    # 최종 256비트 해시값을 64자리의 16진수 문자열로 반환한다.
     return digest.hexdigest()
 
 
