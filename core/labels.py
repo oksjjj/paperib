@@ -28,10 +28,11 @@ def empty_label_doc(plmn: str) -> dict[str, Any]:
 
 
 def load_labels(plmn: str) -> dict[str, Any]:
-    """전문가 label JSON을 읽는다.
+    """전문가가 작성한 이상 구간 레이블 JSON을 읽는다.
 
-    모델/평가 코드에서는 UI 전용 reason 정규화가 필요하지 않으므로
-    학습 코드가 필요한 labels 필드만 안정적으로 보장한다.
+    전문가 레이블은 모델 학습에 사용하지 않고 탐지 성능 평가에만 사용한다.
+    성능 평가에는 이상 구간 정보(labels)만 필요하며,
+    이상 판단 사유(reason)는 사용하지 않는다.
     """
     path = label_path(plmn)
     if not path.exists():
