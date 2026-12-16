@@ -16,6 +16,8 @@ from typing import Any
 import numpy as np
 from sklearn.metrics import average_precision_score
 
+from core.features import SAMPLE_MINUTES
+
 
 def _segments(mask: np.ndarray) -> list[tuple[int, int]]:
     """연속된 True 구간을 (시작 인덱스, 끝 인덱스) 형태로 추출한다. 끝 인덱스도 구간에 포함된다."""
@@ -102,7 +104,7 @@ def false_alarms_per_day(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     *,
-    sample_minutes: float = 5.0,
+    sample_minutes: float = SAMPLE_MINUTES,
 ) -> dict[str, float | int]:
     """GT 이상구간과 전혀 겹치지 않는 예측 event 수를 관측 일수로 나누어 FA/day를 계산한다."""
     gt = _segments(y_true)
@@ -124,7 +126,7 @@ def detection_delay(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     *,
-    sample_minutes: float = 5.0,
+    sample_minutes: float = SAMPLE_MINUTES,
 ) -> dict[str, float | int | None]:
     """GT event 시작부터 첫 예측 hit까지의 탐지 지연시간(분)을 계산한다.
 
@@ -342,7 +344,7 @@ def evaluate_valid(
     threshold: float,
     *,
     vus_window: int | None = None,
-    sample_minutes: float = 5.0,
+    sample_minutes: float = SAMPLE_MINUTES,
 ) -> dict[str, Any]:
     """한 사업자의 하나의 평가 split에 대해 논문에서 필요한 전체 metric 묶음을 계산한다.
 

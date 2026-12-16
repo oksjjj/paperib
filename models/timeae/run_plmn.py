@@ -10,11 +10,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
 from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import mask_to_labels, metric_payload
-from models.hourae.training import Config
+from models.config import AEConfig
 from models.pointae import device_for_run, fit_decontaminated_group, score_grouped_models
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,7 +66,7 @@ def run(plmn, cfg, eval_test=False):
         times = prep["times"].iloc[lo:hi].reset_index(drop=True)
         pred = np.isfinite(z) & (z > threshold)
         bundle = evaluate_valid(y[lo:hi], z, threshold,
-                                vus_window=window, sample_minutes=cfg.sample_minutes)
+                                vus_window=window, sample_minutes=SAMPLE_MINUTES)
         labels = mask_to_labels(times, pred, z, f"time_ae_{name}")
         payload = {
             "plmn": plmn, "source": f"time_ae_{name}", "model": "time_ae",
@@ -98,7 +99,7 @@ def main():
     p.add_argument("--plmn", default="P0480")
     p.add_argument("--eval_test", action="store_true")
     # HourAE와 동일한 기본 학습 설정으로 비교한다.
-    defaults = Config()
+    defaults = AEConfig()
     for key in ("timezone", "stage1_remove_pct", "threshold_sigma", "hidden_dim",
                 "latent_dim", "stage1_epochs", "final_epochs", "batch_size", "lr",
                 "weight_decay", "seed"):
@@ -106,7 +107,7 @@ def main():
         p.add_argument("--" + key, type=type(value), default=value)
     args = vars(p.parse_args())
     plmn, eval_test = args.pop("plmn"), args.pop("eval_test")
-    cfg = Config(**args)
+    cfg = AEConfig(**args)
     if not 0 < cfg.stage1_remove_pct < 50 or cfg.threshold_sigma <= 0:
         p.error("stage1_remove_pct는 (0, 50) 사이, threshold_sigma는 양수여야 합니다")
     run(plmn, cfg, eval_test)

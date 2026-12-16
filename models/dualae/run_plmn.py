@@ -11,11 +11,11 @@ import numpy as np
 import torch
 
 from core.data import prepare_unlabeled_base
-from core.features import PAPER_PLMNS
+from core.features import SAMPLE_MINUTES, PAPER_PLMNS
 from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import mask_to_labels, metric_payload
-from models.hourae.training import Config
+from models.config import AEConfig
 from models.pointae import (
     device_for_run, fit_decontaminated_group, fit_robust_scaler,
     score_grouped_models,
@@ -49,7 +49,7 @@ def fit_branch(values, conditions, n_train, cfg, device, name):
     return art, z, mse
 
 
-def run(plmn: str, cfg: Config, window: int = 12, eval_test: bool = False):
+def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
     device = device_for_run()
     prep = prepare_unlabeled_base(plmn, cfg.timezone)
     a, b = prep["train_end"], prep["valid_end"]
@@ -124,7 +124,7 @@ def run(plmn: str, cfg: Config, window: int = 12, eval_test: bool = False):
             source = f"{model}_{split}"
             labels = mask_to_labels(times, pred, s, source)
             bundle = evaluate_valid(y[lo:hi], s, threshold, vus_window=vus_window,
-                                    sample_minutes=cfg.sample_minutes)
+                                    sample_minutes=SAMPLE_MINUTES)
             series = {"times": [t.isoformat() for t in times],
                       "scores": [float(v) if np.isfinite(v) else None for v in s],
                       "threshold": threshold}
@@ -169,7 +169,7 @@ def main():
     scope.add_argument("--all", action="store_true")
     p.add_argument("--window", type=int, default=12)
     p.add_argument("--eval_test", action="store_true")
-    defaults = Config()
+    defaults = AEConfig()
     for key in ("timezone", "stage1_remove_pct", "threshold_sigma", "hidden_dim",
                 "latent_dim", "stage1_epochs", "final_epochs", "batch_size", "lr",
                 "weight_decay", "seed"):
@@ -178,7 +178,7 @@ def main():
     args = vars(p.parse_args())
     plmn, all_plmns = args.pop("plmn"), args.pop("all")
     window, eval_test = args.pop("window"), args.pop("eval_test")
-    cfg = Config(**args)
+    cfg = AEConfig(**args)
     if not 0 < cfg.stage1_remove_pct < 50 or cfg.threshold_sigma <= 0 or window < 2:
         p.error("제거 비율은 (0,50), threshold는 양수, window는 2 이상이어야 합니다.")
     for target in PAPER_PLMNS if all_plmns else (plmn,):

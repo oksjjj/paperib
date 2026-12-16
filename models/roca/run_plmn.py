@@ -38,6 +38,7 @@ MODEL_ROOT = REPO / "models" / "roca" / "model"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
 from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid
@@ -292,7 +293,7 @@ def train_and_eval(
     y_full = human_anomaly_mask(prep["df"], label_doc.get("labels")).astype(bool)
     y_valid = y_full[prep["train_end"]:prep["valid_end"]]
     eval_bundle = evaluate_valid(
-        y_valid, valid_scores, thr, vus_window=None, sample_minutes=5.0
+        y_valid, valid_scores, thr, vus_window=None, sample_minutes=SAMPLE_MINUTES
     )
 
     out: dict[str, Any] = {

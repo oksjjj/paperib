@@ -104,7 +104,7 @@ def main() -> None:
 
     def _time_forward() -> None:
         from models.timeae.run_plmn import time_features
-        from models.hourae.training import Config
+        from models.config import AEConfig
         from models.pointae import fit_decontaminated_group, score_grouped_models
         import pandas as pd
         times = pd.Series(pd.date_range("2026-01-01", periods=32, freq="5min"))
@@ -112,7 +112,7 @@ def main() -> None:
         assert context.shape == (32, 2)
         assert np.allclose(context[0], [0, 1])
         x = np.random.default_rng(2).normal(size=(32, len(CORE_FEATURES)))
-        cfg = Config(stage1_epochs=1, final_epochs=1)
+        cfg = AEConfig(stage1_epochs=1, final_epochs=1)
         device = torch.device("cpu")
         art = fit_decontaminated_group(x, cfg=cfg, device=device, group_seed=0,
                                       group_name="TimeAE 스모크", time_features=context)
@@ -126,8 +126,8 @@ def main() -> None:
 
     def _dual_forward() -> None:
         from models.dualae.run_plmn import causal_windows, fit_branch
-        from models.hourae.training import Config
-        cfg = Config(stage1_epochs=1, final_epochs=1)
+        from models.config import AEConfig
+        cfg = AEConfig(stage1_epochs=1, final_epochs=1)
         device = torch.device("cpu")
         rng = np.random.default_rng(2)
         attempt = rng.normal(size=40)

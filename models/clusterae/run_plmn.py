@@ -40,6 +40,7 @@ PRED_DIR = REPO / "data" / "ib_data" / "predictions"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
 from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
@@ -66,12 +67,13 @@ from models.clusterae.context import (
     context_ids_from_slots,
     slot_label,
 )
-from models.clusterae.training import Config
+from models.clusterae.config import ClusterAEConfig
+from models.config import AEConfig
 
 def context_summary(
     artifacts: dict[int, DecontaminatedAEArtifacts],
     slot_to_context: np.ndarray,
-    cfg: Config,
+    cfg: ClusterAEConfig,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
 
@@ -130,7 +132,7 @@ def save_checkpoint(
     plmn: str,
     artifacts: dict[int, DecontaminatedAEArtifacts],
     cols: list[str],
-    cfg: Config,
+    cfg: ClusterAEConfig,
     segment_info: dict[str, Any],
 ) -> str:
     path = MODEL_DIR / plmn / "paperib" / "cluster_ae.pt"
@@ -174,7 +176,7 @@ def write_prediction(
     threshold: float,
     bundle: dict[str, Any],
     cols: list[str],
-    cfg: Config,
+    cfg: ClusterAEConfig,
     artifacts: dict[int, DecontaminatedAEArtifacts],
     segment_info: dict[str, Any],
     split_meta: dict[str, str],
@@ -355,12 +357,12 @@ def print_hour24_comparison(
 def run_hour24_baseline(
     *,
     plmn: str,
-    cfg: Config,
+    cfg: ClusterAEConfig,
     eval_test: bool,
 ) -> dict[str, Any]:
     """공정한 비교를 위해 ClusterAE와 동일한 AE/decontamination 설정으로 기존 HourAE baseline을 다시 학습한다."""
     hourae = _load_hourae()
-    hour_cfg = hourae.Config(
+    hour_cfg = AEConfig(
         timezone=cfg.timezone,
         stage1_remove_pct=cfg.stage1_remove_pct,
         threshold_sigma=cfg.threshold_sigma,
@@ -372,7 +374,6 @@ def run_hour24_baseline(
         lr=cfg.lr,
         weight_decay=cfg.weight_decay,
         seed=cfg.seed,
-        sample_minutes=cfg.sample_minutes,
     )
     return hourae.run(
         plmn=plmn,
@@ -384,7 +385,7 @@ def run_hour24_baseline(
 def run(
     *,
     plmn: str,
-    cfg: Config,
+    cfg: ClusterAEConfig,
     eval_test: bool,
     compare_hour24: bool = True,
 ) -> dict[str, Any]:
@@ -532,7 +533,7 @@ def run(
         valid_scores,
         threshold,
         vus_window=valid_vus_window,
-        sample_minutes=cfg.sample_minutes,
+        sample_minutes=SAMPLE_MINUTES,
     )
 
     valid_times = prep["times"].iloc[
@@ -612,7 +613,7 @@ def run(
             test_scores,
             threshold,
             vus_window=valid_vus_window,
-            sample_minutes=cfg.sample_minutes,
+            sample_minutes=SAMPLE_MINUTES,
         )
         test_times = prep["times"].iloc[
             prep["valid_end"] :
@@ -744,8 +745,8 @@ def main() -> None:
     if args.lr <= 0:
         p.error("--lr는 0보다 커야 합니다")
 
-    # argparse로 받은 실험 설정을 Config에 전달한다. 실제 모델 학습은 run()에서 시작한다.
-    cfg = Config(
+    # argparse로 받은 실험 설정을 ClusterAEConfig에 전달한다. 실제 모델 학습은 run()에서 시작한다.
+    cfg = ClusterAEConfig(
         timezone=args.timezone,
         k=args.k,
         k_min=args.k_min,

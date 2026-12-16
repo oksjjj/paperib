@@ -1,4 +1,4 @@
-"""HourAE의 데이터 준비, 정규화, decontamination, AE 학습과 scoring 로직."""
+"""HourAE, ClusterAE, TimeAE, DualAE가 공유하는 AE 실험 설정."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 
 # @dataclass: 필드를 선언하면 __init__/비교 등을 자동 생성해 주는 데코레이터.
-#   예: Config(timezone="UTC") 처럼 인자로 넘기며 설정 객체를 만들 수 있다.
+#   예: AEConfig(timezone="UTC") 처럼 인자로 넘기며 설정 객체를 만들 수 있다.
 @dataclass
-class Config:
+class AEConfig:
     # UTC 시각을 로컬 시각으로 변환해 매일 반복되는 시간대(hour)를 식별한다.
     timezone: str = "Asia/Seoul"
     # 1차 AE의 TRAIN 복원오차 상위 5%를 잠재 이상치로 제외한다(동점에 따라 실제 비율은 달라질 수 있다).
@@ -26,6 +26,5 @@ class Config:
     # Adam 학습률과 가중치 감쇠 계수. anomaly score의 threshold와는 별개이다.
     lr: float = 1e-3
     weight_decay: float = 1e-5
-    # 난수 초기값 및 평가에서 하루당 오경보 수 등을 환산하기 위한 표본 간격(분).
+    # 재현성을 위한 난수 초기값.
     seed: int = 2
-    sample_minutes: float = 5.0

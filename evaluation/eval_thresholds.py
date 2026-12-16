@@ -44,9 +44,9 @@ LABEL_DIR = ROOT / "data" / "ib_data" / "labels"
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 RESULT_DIR = ROOT / "results"
 
-from core.features import PAPER_PLMNS
+from core.features import SAMPLE_MINUTES, PAPER_PLMNS
 from models.clusterae.context import context_ids_from_slots, local_slot_ids, slot_label
-from models.clusterae.training import Config
+from models.clusterae.config import ClusterAEConfig
 
 
 
@@ -65,7 +65,9 @@ def _clean_train_scores(
     checkpoint: dict[str, Any],
 ) -> tuple[dict[int, np.ndarray], Any]:
     cfg_dict = dict(checkpoint.get("config") or {})
-    cfg = Config(**cfg_dict)
+    # 이전 checkpoint에는 관측 간격이 Config에 저장되어 있었다.
+    cfg_dict.pop("sample_minutes", None)
+    cfg = ClusterAEConfig(**cfg_dict)
     prep = prepare_unlabeled_base(plmn, cfg.timezone)
     slots = local_slot_ids(prep["local_times"])
     a, b = prep["train_end"], prep["valid_end"]
@@ -405,7 +407,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
             raw_mse,
             context_ids,
             thresholds,
-            sample_minutes=float(cfg.sample_minutes),
+            sample_minutes=SAMPLE_MINUTES,
         )
         row = {
             "key": spec["key"],

@@ -37,6 +37,7 @@ PRED_DIR = REPO / "data" / "ib_data" / "predictions"
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
 from core.labels import human_anomaly_mask, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
@@ -50,11 +51,11 @@ from models.pointae import (
 )
 
 
-from models.hourae.training import Config
+from models.config import AEConfig
 
 def hour_summary(
     artifacts: dict[int, DecontaminatedAEArtifacts],
-    cfg: Config,
+    cfg: AEConfig,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
 
@@ -88,7 +89,7 @@ def save_checkpoint(
     plmn: str,
     artifacts: dict[int, DecontaminatedAEArtifacts],
     cols: list[str],
-    cfg: Config,
+    cfg: AEConfig,
 ) -> str:
     # 학습 결과를 PLMN별 .pt 한 파일에 묶어 저장한다.
     # 경로 예: MODEL_DIR/{plmn}/paperib/hour_ae.pt
@@ -97,7 +98,7 @@ def save_checkpoint(
 
     # torch.save에 넣는 dict 구조:
     #   feature_columns — 학습에 쓴 metric 컬럼 이름 목록 (추론 시 동일 순서 필요)
-    #   config          — Config를 dict로 변환한 하이퍼파라미터
+    #   config          — AEConfig를 dict로 변환한 하이퍼파라미터
     #   hours           — 시간대(0~23)별 모델·스케일러·점수 통계
     #     final_state / stage1_state — AE 가중치 (추론은 주로 final_state)
     #     stage1_scaler / final_scaler — 각 단계 RobustScaler
@@ -140,7 +141,7 @@ def write_prediction(
     threshold: float,
     bundle: dict[str, Any],
     cols: list[str],
-    cfg: Config,
+    cfg: AEConfig,
     artifacts: dict[int, DecontaminatedAEArtifacts],
     split_meta: dict[str, str],
 ) -> str:
@@ -218,7 +219,7 @@ def write_prediction(
 def run(
     *,
     plmn: str,
-    cfg: Config,
+    cfg: AEConfig,
     eval_test: bool,
 ) -> dict[str, Any]:
     set_seed(cfg.seed)
@@ -332,7 +333,7 @@ def run(
         valid_scores,
         threshold,
         vus_window=valid_vus_window,
-        sample_minutes=cfg.sample_minutes,
+        sample_minutes=SAMPLE_MINUTES,
     )
 
     valid_times = prep["times"].iloc[
@@ -406,7 +407,7 @@ def run(
             test_scores,
             threshold,
             vus_window=valid_vus_window,
-            sample_minutes=cfg.sample_minutes,
+            sample_minutes=SAMPLE_MINUTES,
         )
         test_times = prep["times"].iloc[
             prep["valid_end"] :
@@ -483,8 +484,8 @@ def main() -> None:
     if args.lr <= 0:
         p.error("--lr는 0보다 커야 합니다")
 
-    # argparse로 받은 실험 설정을 Config에 전달한다. 실제 모델 학습은 run()에서 시작한다.
-    cfg = Config(
+    # argparse로 받은 실험 설정을 AEConfig에 전달한다. 실제 모델 학습은 run()에서 시작한다.
+    cfg = AEConfig(
         timezone=args.timezone,
         stage1_remove_pct=args.stage1_remove_pct,
         threshold_sigma=args.threshold_sigma,
