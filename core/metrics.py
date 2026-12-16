@@ -361,13 +361,26 @@ def vus_pr(
         }
     from vus.metrics import get_metrics
 
-    # VUS는 GT와 score의 시간축이 유지되어야 하므로 비유한 score를 삭제하지 않는다.
-    # 최초 유효 score 이전은 첫 유효값으로, 이후 NaN/±inf는 직전 유효값으로 채운다.
+    # GT와 score는 같은 시점끼리 대응하므로 NaN이나 ±inf인 score도 삭제하지 않는다.
+    # 삭제하는 대신 유효한 score로 채워 원래 배열의 길이와 시간 순서를 유지한다.
+    # 예: s  = [NaN, NaN, 0.2, NaN, 0.8, inf]
+    #     s2 = [0.2, 0.2, 0.2, 0.2, 0.8, 0.8]
+    # 원본 score가 바뀌지 않도록 VUS 평가용 복사본을 만든다.
     s2 = s.copy()
+
+    # ok는 유효한 score에만 True인 배열이다. 모두 True이면 값을 채울 필요가 없다.
     if not ok.all():
+        # 유효한 score의 인덱스를 구하고, 그중 첫 번째 인덱스를 찾는다.
+        # 위 예시에서는 finite_idx = [2, 4], first = 2이다.
         finite_idx = np.flatnonzero(ok)
         first = int(finite_idx[0])
+
+        # 최초 유효 score 앞에는 참고할 이전 값이 없으므로 최초 유효값으로 채운다.
+        # 위 예시에서는 인덱스 0, 1에 s2[2]의 값인 0.2를 넣는다.
         s2[:first] = s2[first]
+
+        # 최초 유효 score 다음부터 끝까지 순회하며 NaN이나 ±inf를 직전 값으로 채운다.
+        # 연속해서 유효하지 않은 값이 나타나더라도 앞에서 채운 값이 다음 시점에 이어진다.
         for i in range(first + 1, n):
             if not np.isfinite(s2[i]):
                 s2[i] = s2[i - 1]
