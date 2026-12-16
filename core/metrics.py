@@ -82,13 +82,14 @@ def _event_metrics(gt, pr) -> dict[str, float | int | None]:
         }
     # 두 event의 시작과 끝 index는 모두 포함된다.
     # GT [a0, a1], 예측 [b0, b1]은 a0 <= b1이고 b0 <= a1이면 겹친다.
-    # any()는 처음으로 겹치는 구간을 찾으면 True를 반환하므로 GT event당 최대 한 번 센다.
+    # 예측 event와 하나라도 겹치는 GT event를 각각 한 번씩 센다.
     hit_gt = 0
     for a0, a1 in gt:
         if any(a0 <= b1 and b0 <= a1 for b0, b1 in pr):
             hit_gt += 1
 
-    # any()는 처음으로 겹치는 구간을 찾으면 True를 반환하므로 예측 event당 최대 한 번 센다.
+    # GT와 하나라도 겹치는 예측 event를 각각 한 번씩 센다.
+    # 예: 예측 event 1개가 GT event 2개와 겹치면 hit_gt=2, hit_pred=1이다.
     hit_pred = 0
     for b0, b1 in pr:
         if any(a0 <= b1 and b0 <= a1 for a0, a1 in gt):
