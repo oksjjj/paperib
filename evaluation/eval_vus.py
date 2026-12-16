@@ -38,6 +38,8 @@ def evaluate_file(path: Path, *, vus_window: int | None = None, reuse_own_metric
     finite = np.isfinite(scores)
     region = evaluation_slice(finite)
     y_eval, scores_eval = y[region], scores[region]
+    # window를 한 번만 결정하여 저장된 결과 확인과 실제 재계산에 같은 값을 사용한다.
+    vus_window = resolve_vus_window(y_eval, vus_window)
 
     # 전체 학습 직후에는 자체 AE가 방금 산출한 동일 조건의 VUS를 재사용한다.
     # 외부 모델, warm-up 제외 조건 불일치, 구버전 결과는 기존 방식으로 재평가한다.
@@ -48,7 +50,7 @@ def evaluate_file(path: Path, *, vus_window: int | None = None, reuse_own_metric
         reuse_own_metrics
         and model in {"hour_ae", "cluster_ae", "time_ae", "dual_temporal_ae", "dual_point_ae", "dual_ae"}
         and scores.size > 0 and finite[0]
-        and saved.get("vus_window") == resolve_vus_window(y_eval, vus_window)
+        and saved.get("vus_window") == vus_window
         and saved.get("evaluation_input_signature") == evaluation_input_signature(y, scores)
         and all(key in saved for key in keys)
         and saved.get("vus_pr") is not None

@@ -6,7 +6,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pandas as pd
@@ -173,6 +174,27 @@ class CommonRegression(unittest.TestCase):
         np.testing.assert_array_equal(evaluate.call_args.args[1], scores[1:])
         self.assertEqual(result["evaluation_input_signature"], metrics.evaluation_input_signature(y, scores))
 
+    def test_vus_window_resolved_only_when_needed(self):
+        y = np.array([0, 1, 1, 0, 0, 0, 0, 0])
+        scores = np.arange(8, dtype=float)
+        # 실제 VUS 패키지 없이 package 호출 시 전달되는 window를 검사한다.
+        stub = ModuleType("vus.metrics")
+        stub.get_metrics = Mock(return_value={
+            "VUS_PR": .8, "AUC_PR": .7, "R_AUC_PR": .75, "VUS_ROC": .9,
+        })
+        with patch.dict("sys.modules", {"vus": ModuleType("vus"), "vus.metrics": stub}):
+            for supplied, expected in ((7, 7), (None, 2), (0, 2), (-1, 2)):
+                with self.subTest(sliding_window=supplied), \
+                        patch.object(metrics, "resolve_vus_window",
+                                     wraps=metrics.resolve_vus_window) as resolve:
+                    result = metrics.vus_pr(y, scores, sliding_window=supplied)
+                    self.assertEqual(result["vus_window"], expected)
+                    self.assertEqual(stub.get_metrics.call_args.kwargs["slidingWindow"], expected)
+                    if supplied == 7:
+                        resolve.assert_not_called()
+                    else:
+                        resolve.assert_called_once()
+
     def test_prediction_and_vus_reuse(self):
         times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
         y = np.array([False, True, True, False, False, False, False, False])
@@ -202,8 +224,12 @@ class CommonRegression(unittest.TestCase):
                 eval_vus.evaluate_file(path)
                 calculate.assert_called_once()
                 doc["labels"][0]["end"] = times[3].isoformat()
-                eval_vus.evaluate_file(path, reuse_own_metrics=True)
+                with patch.object(eval_vus, "resolve_vus_window",
+                                  wraps=metrics.resolve_vus_window) as resolve:
+                    eval_vus.evaluate_file(path, reuse_own_metrics=True)
+                    resolve.assert_called_once()
                 self.assertEqual(calculate.call_count, 2)
+                self.assertEqual(calculate.call_args.kwargs["sliding_window"], 3)
 
     def test_full_metric_reevaluation(self):
         """기존 점수/threshold/학습 정보는 유지하고 두 metric 형식만 갱신한다."""

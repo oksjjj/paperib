@@ -342,7 +342,10 @@ def vus_pr(
     n = require_equal_lengths(y_true=y, scores=s)
     from vus.metrics import get_metrics
     ok = np.isfinite(s)
-    vus_window = resolve_vus_window(y, sliding_window)
+    # 이미 결정된 window는 그대로 사용하고, 값이 없을 때만 GT 길이로 결정한다.
+    vus_window = int(sliding_window or 0)
+    if vus_window <= 0:
+        vus_window = resolve_vus_window(y)
     # 유효 score가 너무 적거나 해당 위치에 GT 이상이 없으면 VUS를 미정의로 처리한다.
     if ok.sum() < 8 or int(y[ok].sum()) == 0:
         return {
