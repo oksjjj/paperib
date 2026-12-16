@@ -135,7 +135,7 @@ def save_checkpoint(
     cfg: ClusterAEConfig,
     segment_info: dict[str, Any],
 ) -> str:
-    path = MODEL_DIR / plmn / "paperib" / "cluster_ae.pt"
+    path = MODEL_DIR / plmn / "cluster_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
 
     torch.save(

@@ -47,7 +47,7 @@ def run(plmn, cfg, eval_test=False):
         )
 
     # checkpoint에는 두 단계 scaler/weight 및 시간 feature 정의를 보존한다.
-    path = ROOT / "models/timeae/model" / plmn / "paperib/time_ae.pt"
+    path = ROOT / "models/timeae/model" / plmn / "time_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"feature_columns": prep["cols"], "config": asdict(cfg),
                 "time_dim": 2, "time_encoding": "daily_slot_sin_cos",

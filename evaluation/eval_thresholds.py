@@ -348,7 +348,7 @@ def _evaluate_prediction(
 
 def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     pred_path = PRED_DIR / f"{plmn}_cluster_ae_valid.json"
-    ckpt_path = MODEL_DIR / plmn / "paperib" / "cluster_ae.pt"
+    ckpt_path = MODEL_DIR / plmn / "cluster_ae.pt"
     label_path = LABEL_DIR / f"{plmn}_labels.json"
 
     if not pred_path.exists():

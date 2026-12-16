@@ -92,8 +92,8 @@ def save_checkpoint(
     cfg: AEConfig,
 ) -> str:
     # 학습 결과를 PLMN별 .pt 한 파일에 묶어 저장한다.
-    # 경로 예: MODEL_DIR/{plmn}/paperib/hour_ae.pt
-    path = MODEL_DIR / plmn / "paperib" / "hour_ae.pt"
+    # 경로 예: MODEL_DIR/{plmn}/hour_ae.pt
+    path = MODEL_DIR / plmn / "hour_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
 
     # torch.save에 넣는 dict 구조:

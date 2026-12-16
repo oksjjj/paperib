@@ -323,7 +323,7 @@ def train_and_eval(
     }
 
     # 재현과 후속 분석을 위해 학습된 weight, center, config를 저장한다.
-    run_dir = MODEL_ROOT / plmn / "paperib"
+    run_dir = MODEL_ROOT / plmn
     run_dir.mkdir(parents=True, exist_ok=True)
     if save_checkpoint:
         ckpt = {

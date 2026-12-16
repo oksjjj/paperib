@@ -93,7 +93,7 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
     # Temporal warm-up 동안은 Point score만 존재한다.
     combined_z = np.fmax(temporal_z, point_z)
     threshold = float(cfg.threshold_sigma)
-    path = ROOT / "models/dualae/model" / plmn / "paperib/dual_ae.pt"
+    path = ROOT / "models/dualae/model" / plmn / "dual_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
         "config": asdict(cfg), "window": window, "cause_columns": cause_cols,
