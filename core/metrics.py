@@ -172,10 +172,13 @@ def pr_auc(y_true: np.ndarray, score_high_is_anomaly: np.ndarray) -> float | Non
 
 
 def _median_event_length(y_true: np.ndarray) -> int:
-    """GT anomaly event 길이의 중앙값을 point 단위로 계산한다. 최소값은 1이다.
+    """전문가가 레이블링한 이상 구간 길이의 중앙값을 point 단위로 계산한다.
 
-    VUS tolerance window를 모델의 입력 window와 연결하지 않고,
-    전문가가 표시한 실제 anomaly 길이를 기준으로 정하기 위해 사용한다.
+    모델마다 입력 window 길이가 다르므로 이를 VUS 평가 기준으로 사용하면
+    모델 간 평가 조건이 달라진다. 공정한 비교를 위해 실제 이상 구간의
+    길이 중앙값을 공통 VUS tolerance window로 사용한다.
+
+    이상 구간이 없으면 1을 반환하며, 최소값은 1 point이다.
     """
     lengths = [b - a + 1 for a, b in segments(np.asarray(y_true, dtype=bool))]
     if not lengths:
