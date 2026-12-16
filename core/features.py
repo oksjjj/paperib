@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
+from sklearn.preprocessing import RobustScaler
 
 # 원본 시계열의 고정 관측 간격(분). FA/day 및 탐지 지연시간 환산에 사용한다.
 SAMPLE_MINUTES: float = 5.0
@@ -41,3 +43,22 @@ def metric_columns(df: pd.DataFrame) -> list[str]:
     """DataFrame에 실제로 존재하는 11개 core feature를 고정 순서대로 반환한다."""
     present = set(df.columns)
     return [c for c in CORE_FEATURES if c in present]
+
+
+def local_slot_ids(local_times: pd.Series) -> np.ndarray:
+    """로컬 시각을 5분 단위 slot 번호(0~287)로 변환한다."""
+    hour = local_times.dt.hour.to_numpy(dtype=np.int16)
+    minute = local_times.dt.minute.to_numpy(dtype=np.int16)
+    return (hour * 12 + minute // 5).astype(np.int16)
+
+
+def time_features(local_times: pd.Series) -> np.ndarray:
+    """하루 288개 slot을 sin/cos 시간 조건으로 변환한다."""
+    angle = 2 * np.pi * local_slot_ids(local_times).astype(np.float64) / 288
+    return np.column_stack((np.sin(angle), np.cos(angle))).astype(np.float32)
+
+
+
+def fit_robust_scaler(x: np.ndarray) -> RobustScaler:
+    """자체 모델의 feature별 median/IQR 스케일러를 TRAIN 배열에 fit한다."""
+    return RobustScaler(with_centering=True, with_scaling=True, quantile_range=(25.0, 75.0)).fit(x)

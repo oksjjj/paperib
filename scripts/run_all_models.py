@@ -35,7 +35,7 @@ def main() -> None:
         execute("models.dualae.run_plmn", "--plmn", plmn)
 
     scope = ("--plmn", args.plmn) if args.plmn else ("--all",)
-    execute("evaluation.eval_vus", *scope)
+    execute("evaluation.eval_vus", *scope, "--reuse-own-metrics")
     execute("evaluation.eval_thresholds", *scope)
 
 

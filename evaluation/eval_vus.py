@@ -29,12 +29,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.labels import anomaly_mask_for_times, load_labels
-from core.metrics import vus_pr
+from core.labels import anomaly_mask_for_times, load_labels, label_path
+from core.cache import PRED_DIR
+from core.metrics import evaluation_input_signature, resolve_vus_window, vus_pr
 from core.predictions import read_json
 
-PRED_DIR = ROOT / "data" / "predictions"
-LABEL_DIR = ROOT / "data" / "labels"
 RESULT_DIR = ROOT / "results"
 
 from core.features import PAPER_PLMNS
@@ -66,12 +65,12 @@ def _score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:
     return t, s
 
 
-def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any]:
+def evaluate_file(path: Path, *, vus_window: int | None = None, reuse_own_metrics: bool = False) -> dict[str, Any]:
     doc = read_json(path)
     plmn = str(doc.get("plmn") or path.name.split("_")[0])
-    label_path = LABEL_DIR / f"{plmn}_labels.json"
-    if not label_path.exists():
-        raise FileNotFoundError(label_path)
+    gt_path = label_path(plmn)
+    if not gt_path.exists():
+        raise FileNotFoundError(gt_path)
 
     times, scores = _score_series(doc)
     labels = load_labels(plmn)
@@ -80,37 +79,31 @@ def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any
     polarity = str(doc.get("score_polarity") or "higher_is_anomaly")
     score_for_vus = scores if polarity != "lower_is_anomaly" else -scores
 
-    result = vus_pr(
-        y,
-        score_for_vus,
-        sliding_window=vus_window,
+    # 전체 학습 직후에는 자체 AE가 방금 산출한 동일 조건의 VUS를 재사용한다.
+    # 외부 모델, warm-up 제외 조건 불일치, 구버전 결과는 기존 방식으로 재평가한다.
+    saved = doc.get("metrics") or {}
+    model = doc.get("model")
+    keys = ("vus_pr", "vus_roc", "r_auc_pr", "auc_pr", "vus_window")
+    can_reuse = (
+        reuse_own_metrics
+        and model in {"hour_ae", "cluster_ae", "time_ae", "dual_temporal_ae", "dual_point_ae", "dual_ae"}
+        and scores.size > 0 and np.isfinite(scores[0])
+        and saved.get("vus_window") == resolve_vus_window(y, vus_window)
+        and saved.get("evaluation_input_signature") == evaluation_input_signature(y, score_for_vus)
+        and all(key in saved for key in keys)
+        and saved.get("vus_pr") is not None
     )
+    if can_reuse:
+        result = {key: saved[key] for key in keys}
+    else:
+        result = vus_pr(y, score_for_vus, sliding_window=vus_window)
 
+    vus_payload = {"primary_metric": "vus_pr", **{key: result.get(key) for key in keys}}
     paper = dict(doc.get("paper_metrics") or {})
-    paper.update(
-        {
-            "primary_metric": "vus_pr",
-            "vus_pr": result.get("vus_pr"),
-            "vus_roc": result.get("vus_roc"),
-            "r_auc_pr": result.get("r_auc_pr"),
-            "auc_pr": result.get("auc_pr"),
-            "vus_window": result.get("vus_window"),
-            "eval_split": str(doc.get("eval_split") or "valid"),
-        }
-    )
+    paper.update(vus_payload, eval_split=str(doc.get("eval_split") or "valid"))
     doc["paper_metrics"] = paper
-
     metrics = dict(doc.get("metrics") or {})
-    metrics.update(
-        {
-            "primary_metric": "vus_pr",
-            "vus_pr": result.get("vus_pr"),
-            "vus_roc": result.get("vus_roc"),
-            "r_auc_pr": result.get("r_auc_pr"),
-            "auc_pr": result.get("auc_pr"),
-            "vus_window": result.get("vus_window"),
-        }
-    )
+    metrics.update(vus_payload)
     doc["metrics"] = metrics
     doc["vus_evaluated_at"] = datetime.now(timezone.utc).isoformat()
 
@@ -151,6 +144,8 @@ def main() -> None:
         default=0,
         help="고정 VUS 허용 구간(포인트). 0이면 GT 이벤트 길이 중앙값",
     )
+    p.add_argument("--reuse-own-metrics", action="store_true",
+                   help="자체 AE를 방금 학습한 경우에만 저장된 동일 조건의 VUS 재사용")
     args = p.parse_args()
 
     plmns = PAPER_PLMNS if args.all else [str(args.plmn)]
@@ -169,6 +164,7 @@ def main() -> None:
                 row = evaluate_file(
                     path,
                     vus_window=(None if args.vus_window <= 0 else args.vus_window),
+                    reuse_own_metrics=args.reuse_own_metrics,
                 )
                 rows.append(row)
                 print(

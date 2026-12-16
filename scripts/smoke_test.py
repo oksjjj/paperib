@@ -103,7 +103,7 @@ def main() -> None:
     check("ClusterAE 순전파/context 보조", _context_forward)
 
     def _time_forward() -> None:
-        from models.timeae.run_plmn import time_features
+        from core.features import time_features
         from models.config import AEConfig
         from models.pointae import fit_decontaminated_group, score_grouped_models
         import pandas as pd
@@ -116,9 +116,18 @@ def main() -> None:
         device = torch.device("cpu")
         art = fit_decontaminated_group(x, cfg=cfg, device=device, group_seed=0,
                                       group_name="TimeAE 스모크", time_features=context)
-        z, mse = score_grouped_models(x, np.zeros(len(x), dtype=int), {0: art},
+        grouped = np.zeros(len(x), dtype=int)
+        model_cache = {}
+        z, mse = score_grouped_models(x, grouped, {0: art},
                                       n_features=x.shape[1], cfg=cfg, device=device,
-                                      time_features=context)
+                                      time_features=context, model_cache=model_cache)
+        cached_model = model_cache[0]
+        z2, mse2 = score_grouped_models(x, grouped, {0: art},
+                                        n_features=x.shape[1], cfg=cfg, device=device,
+                                        time_features=context, model_cache=model_cache)
+        assert model_cache[0] is cached_model
+        np.testing.assert_array_equal(z, z2)
+        np.testing.assert_array_equal(mse, mse2)
         assert z.shape == mse.shape == (len(x),)
         assert np.isfinite(z).all()
 

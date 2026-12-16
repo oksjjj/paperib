@@ -1,0 +1,102 @@
+"""공통 기능 회귀 검사. torch/vus 없이도 실행: python -m unittest scripts.test_common"""
+from __future__ import annotations
+
+import argparse
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+
+from core import cache, data, labels, metrics, predictions
+from core.features import local_slot_ids, time_features
+from models.config import AEConfig, add_ae_arguments, ae_config_values
+from evaluation import eval_vus
+
+
+class CommonRegression(unittest.TestCase):
+    def test_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = root / "raw"
+            raw.mkdir()
+            pd.DataFrame({"PLMN": ["P0480", "P0000"], "time": ["2026-01-01 00:05", "2026-01-01 00:00"], "M971": [2, 9]}).to_csv(raw / "a.csv", index=False)
+            pd.DataFrame({"PLMN": ["P0480"], "time": ["2026-01-01 00:00"], "M971": [1]}).to_csv(raw / "b.csv", index=False)
+            with patch.object(data, "CACHE_DIR", root / "cache"):
+                first = data.load_plmn("P0480", data_dir=raw)
+                with patch.object(pd, "read_csv", side_effect=AssertionError("cache hit 재조회")):
+                    second = data.load_plmn("P0480", data_dir=raw)
+                pd.testing.assert_frame_equal(first, second)
+                self.assertEqual(first["M971"].tolist(), [1, 2])
+                self.assertEqual(str(first["time"].dt.tz), "UTC")
+                signature = cache.data_signature(raw)
+                self.assertEqual(first.attrs["signature"], signature)
+                self.assertEqual(cache.data_signature_text(raw), cache.data_signature_text(signature=signature))
+                self.assertIsNone(cache.read_valid_plmn_cache(root / "cache/P0480.pkl", ()))
+
+    def test_time_and_mask(self):
+        times = pd.Series(pd.date_range("2026-01-01", periods=288, freq="5min", tz="UTC"))
+        slots = local_slot_ids(times)
+        np.testing.assert_array_equal(slots, np.arange(288))
+        angle = 2 * np.pi * np.arange(288) / 288
+        np.testing.assert_array_equal(time_features(times), np.column_stack((np.sin(angle), np.cos(angle))).astype(np.float32))
+        mask = labels.anomaly_mask_for_times(times, [{"start": times[1].isoformat(), "end": times[3].isoformat()}])
+        self.assertIsInstance(mask, np.ndarray)
+        self.assertEqual(mask.dtype, bool)
+        self.assertEqual(predictions.segments(mask), [(1, 3)])
+
+    def test_binary_metrics(self):
+        y = np.array([0, 1, 1, 0, 0, 1, 0], bool)
+        pred = np.array([0, 0, 1, 0, 1, 0, 0], bool)
+        result = metrics.binary_metrics(y, pred)
+        self.assertEqual(result["point"], metrics.point_prf(y, pred))
+        self.assertEqual(result["event"], metrics.event_f1(y, pred))
+        self.assertEqual(result["event"]["n_hit_gt"], 1)
+        self.assertEqual(result["operational"]["n_false_alarm_events"], 1)
+        self.assertEqual(result["operational"]["mean_detection_delay_min"], 5)
+        self.assertEqual(result["operational"]["n_missed"], 1)
+        self.assertEqual(result["operational"], {**metrics.false_alarms_per_day(y, pred), **metrics.detection_delay(y, pred)})
+
+    def test_prediction_and_vus_reuse(self):
+        times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
+        y = np.array([False, True, True, False, False, False, False, False])
+        scores = np.array([0., 2., 3., .5, 0., 0., 0., 0.])
+        vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 2}
+        with patch.object(metrics, "vus_pr", return_value=vus):
+            bundle = metrics.evaluate_valid(y, scores, 1.)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            payload = predictions.prediction_payload(
+                plmn="P0480", source="hour_ae_valid", model="hour_ae",
+                run_name="test", eval_split="valid", times=times, scores=scores,
+                threshold=1., threshold_method="test", feature_columns=["M971"],
+                split={}, bundle=bundle,
+            )
+            self.assertEqual(payload["labels"][0]["id"], "hour_ae_valid_000001")
+            self.assertEqual(payload["labels"][0]["score"], 3.)
+            self.assertEqual(payload["n_pred_points"], 2)
+            path = Path(predictions.save_prediction(payload, root))
+            gt = root / "P0480_labels.json"
+            gt.write_text("{}", encoding="utf-8")
+            doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
+            with patch.object(eval_vus, "label_path", return_value=gt), patch.object(eval_vus, "load_labels", return_value=doc), patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
+                row = eval_vus.evaluate_file(path, reuse_own_metrics=True)
+                self.assertEqual(row["vus_pr"], .8)
+                calculate.assert_not_called()
+                eval_vus.evaluate_file(path)
+                calculate.assert_called_once()
+                doc["labels"][0]["end"] = times[3].isoformat()
+                eval_vus.evaluate_file(path, reuse_own_metrics=True)
+                self.assertEqual(calculate.call_count, 2)
+
+    def test_cli_defaults(self):
+        parser = argparse.ArgumentParser()
+        add_ae_arguments(parser)
+        self.assertEqual(AEConfig(**ae_config_values(parser.parse_args([]))), AEConfig())
+        self.assertEqual(parser.parse_args(["--stage1_epochs", "7"]).stage1_epochs, 7)
+
+
+if __name__ == "__main__":
+    unittest.main()

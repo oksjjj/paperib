@@ -32,15 +32,18 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from core.features import PAPER_PLMNS, metric_columns
-from core.labels import anomaly_mask_for_times
+from core.features import PAPER_PLMNS, metric_columns, SAMPLE_MINUTES
+from core.labels import anomaly_mask_for_times, load_labels as core_load_labels, label_path as core_label_path
 
-from core.data import load_plmn as core_load_plmn
+from core.data import load_plmn as core_load_plmn, split_indices, DEFAULT_TRAIN_RATIO, DEFAULT_VALID_RATIO
+from core.metrics import point_prf
+from core.predictions import segments
 from core.cache import (
     CACHE_DIR as CORE_CACHE_DIR,
     DATA_DIR as CORE_DATA_DIR,
     LABEL_DIR as CORE_LABEL_DIR,
     RANK_CACHE_PATH as CORE_RANK_CACHE_PATH,
+    PRED_DIR as CORE_PRED_DIR,
     load_ranking as core_load_ranking,
 )
 
@@ -60,7 +63,7 @@ _KST_PARSE_FMTS = (
 DATA_DIR = str(CORE_DATA_DIR)
 DATA_ROOT = str(CORE_DATA_DIR.parent)
 LABEL_DIR = str(CORE_LABEL_DIR)
-PRED_DIR = os.path.join(DATA_ROOT, "predictions")
+PRED_DIR = str(CORE_PRED_DIR)
 RANK_CACHE_PATH = str(CORE_RANK_CACHE_PATH)
 CACHE_DIR = str(CORE_CACHE_DIR)
 
@@ -94,8 +97,6 @@ SPLIT_TRAIN_BAND = "rgba(14, 165, 233, 0.14)"   # 하늘색
 SPLIT_VALID_BAND = "rgba(16, 185, 129, 0.14)"   # 에메랄드색
 SPLIT_TEST_BAND = "rgba(244, 114, 182, 0.12)"   # 분홍색
 SPLIT_BOUNDARY = "#0e7490"
-DEFAULT_TRAIN_RATIO = 0.6
-DEFAULT_VALID_RATIO = 0.2
 
 # 흰 배경에서 여러 시계열을 구분하기 쉽도록 중간 밝기의 색상들을 사용한다.
 SERIES_COLORWAY = (
@@ -326,8 +327,7 @@ def chrono_split_bounds(
     n = len(df)
     if n < 3:
         return None
-    train_end_i = max(int(n * train_ratio), 1)
-    valid_end_i = max(int(n * (train_ratio + valid_ratio)), train_end_i + 1)
+    train_end_i, valid_end_i = split_indices(n, train_ratio, valid_ratio)
     valid_end_i = min(valid_end_i, n - 1)
     if valid_end_i <= train_end_i:
         return None
@@ -483,30 +483,11 @@ def load_ranking(
         rank_df["PLMN_display"] = [display_plmn(p) for p in rank_df["PLMN"]]
     return rank_df
 
-def label_path(plmn: str) -> str:
-    ensure_label_dir()
-    return os.path.join(LABEL_DIR, f"{plmn}_labels.json")
-
-
-def empty_label_doc(plmn: str, rank: int | None = None) -> dict[str, Any]:
-    return {
-        "plmn": plmn,
-        "rank": rank,
-        "updated_at": None,
-        "labels": [],
-    }
-
-
 def load_labels(plmn: str, rank: int | None = None) -> dict[str, Any]:
-    path = label_path(plmn)
-    if not os.path.exists(path):
-        return empty_label_doc(plmn, rank)
-    with open(path, encoding="utf-8") as f:
-        doc = json.load(f)
-    doc.setdefault("plmn", plmn)
-    if rank is not None:
+    path = core_label_path(plmn)
+    doc = core_load_labels(plmn)
+    if rank is not None or not path.exists():
         doc["rank"] = rank
-    doc.setdefault("labels", [])
     for item in doc["labels"]:
         if isinstance(item, dict):
             item.pop("metrics", None)
@@ -538,10 +519,11 @@ def save_labels(doc: dict[str, Any]) -> str:
         )
         cleaned.append(item)
     doc["labels"] = cleaned
-    path = label_path(doc["plmn"])
+    ensure_label_dir()
+    path = core_label_path(doc["plmn"])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=2)
-    return path
+    return str(path)
 
 
 def pred_path(plmn: str, source: str = "") -> str:
@@ -768,23 +750,10 @@ def paper_metrics_from_ib_saved(
 
 
 def _point_metrics(pred: np.ndarray, actual: np.ndarray) -> dict[str, float]:
-    pred = np.asarray(pred, dtype=bool)
-    actual = np.asarray(actual, dtype=bool)
-    tp = int(np.sum(pred & actual))
-    tn = int(np.sum(~pred & ~actual))
-    fp = int(np.sum(pred & ~actual))
-    fn = int(np.sum(~pred & actual))
-    precision = tp / (tp + fp + 1e-12)
-    recall = tp / (tp + fn + 1e-12)
-    f1 = 2 * precision * recall / (precision + recall + 1e-12)
+    point = point_prf(actual, pred, epsilon=1e-12)
     return {
-        "precision": float(precision),
-        "recall": float(recall),
-        "f1": float(f1),
-        "TP": tp,
-        "TN": tn,
-        "FP": fp,
-        "FN": fn,
+        "precision": point["precision"], "recall": point["recall"], "f1": point["f1"],
+        **{key.upper(): point[key] for key in ("tp", "tn", "fp", "fn")},
     }
 
 
@@ -876,49 +845,35 @@ def compute_detection_metrics(
 SCORE_THRESHOLD_MODES = ("pot", "best_f1_point", "best_f1")
 
 
-def best_f1_threshold(
+def best_f1_thresholds(
     score: np.ndarray,
     y_true: np.ndarray,
     *,
     n_steps: int = 200,
-    objective: str = "point_adjust",
     higher_is_anomaly: bool = True,
-) -> tuple[float | None, dict[str, Any] | None]:
-    """주어진 평가 구간에서 F1이 최대가 되는 oracle threshold를 찾는다. 논문 primary가 아니라 분석용이다."""
+) -> dict[str, tuple[float | None, dict[str, Any] | None]]:
+    """한 threshold grid에서 point-F1과 PA-F1 oracle을 함께 찾는다."""
     score = np.asarray(score, dtype=np.float64).reshape(-1)
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     n = min(len(score), len(y))
     score, y = score[:n], y[:n]
     ok = np.isfinite(score)
+    keys = ("point", "point_adjust")
     if not ok.any() or not y[ok].any():
-        return None, None
-    s = score[ok]
-    yy = y[ok]
-    metric_key = "point" if objective == "point" else "point_adjust"
-    lo, hi = float(np.min(s)), float(np.max(s))
-    if not np.isfinite(lo) or lo >= hi:
-        thr = lo if np.isfinite(lo) else None
-        live = (
-            compute_detection_metrics(
-                s, yy, thr, higher_is_anomaly=higher_is_anomaly
-            )
-            if thr is not None
-            else None
-        )
-        return thr, live
-    best_f1 = -1.0
-    best_thr = lo
-    best_live: dict[str, Any] | None = None
-    for thr in np.linspace(lo, hi, max(2, int(n_steps))):
-        live = compute_detection_metrics(
-            s, yy, float(thr), higher_is_anomaly=higher_is_anomaly
-        )
-        f1 = float((live.get(metric_key) or {}).get("f1") or -1.0)
-        if f1 > best_f1:
-            best_f1 = f1
-            best_thr = float(thr)
-            best_live = live
-    return best_thr, best_live
+        return {key: (None, None) for key in keys}
+    values, actual = score[ok], y[ok]
+    lo, hi = float(np.min(values)), float(np.max(values))
+    thresholds = [lo] if lo >= hi else np.linspace(lo, hi, max(2, int(n_steps)))
+    best = {key: (lo, None) for key in keys}
+    best_f1 = {key: -1.0 for key in keys}
+    for thr in thresholds:
+        live = compute_detection_metrics(values, actual, float(thr), higher_is_anomaly=higher_is_anomaly)
+        for key in keys:
+            f1 = float((live.get(key) or {}).get("f1") or -1.0)
+            if lo >= hi or f1 > best_f1[key]:
+                best_f1[key] = f1
+                best[key] = (float(thr), live)
+    return best
 
 
 def is_roca_prediction(
@@ -997,20 +952,6 @@ def paper_metrics_from_flat_metrics(
     }
 
 
-def _load_evaluate_valid():
-    """core/metrics.py의 evaluate_valid()를 지연 로딩한다."""
-    import importlib.util
-    from pathlib import Path
-
-    path = Path(__file__).resolve().parents[1] / "common" / "metrics.py"
-    spec = importlib.util.spec_from_file_location("paperib_metrics_ui", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"불러올 수 없습니다: {path}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.evaluate_valid
-
-
 def paper_metrics_from_vus_bundle(
     bundle: dict[str, Any],
     *,
@@ -1085,13 +1026,14 @@ def compute_vus_paper_metrics(
         s = -s
         thr = -thr
     try:
-        evaluate = _load_evaluate_valid()
-        bundle = evaluate(
+        from core.metrics import evaluate_valid
+
+        bundle = evaluate_valid(
             y,
             s,
             thr,
             vus_window=window,
-            sample_minutes=5.0,
+            sample_minutes=SAMPLE_MINUTES,
         )
     except Exception:
         return None
@@ -1264,14 +1206,8 @@ def mask_to_pred_labels(
     times = pd.to_datetime(pd.Series(times), utc=True)
     n = min(len(mask), len(times))
     items: list[dict[str, Any]] = []
-    i = 0
-    while i < n:
-        if not mask[i]:
-            i += 1
-            continue
-        j = i + 1
-        while j < n and mask[j]:
-            j += 1
+    for i, end in segments(mask[:n]):
+        j = end + 1
         seg_score = None
         if scores is not None:
             sl = np.asarray(scores[i:j], dtype=np.float64)
@@ -1290,7 +1226,6 @@ def mask_to_pred_labels(
                 "source": source,
             }
         )
-        i = j
     return items
 
 
@@ -1381,15 +1316,10 @@ def enrich_predictions_for_ui(
         s_val = score_all[region_valid]
         y_val = y_full[region_valid]
         # point-F1 oracle은 VALID에서 실시간 계산하고, PA oracle은 저장된 값이 있으면 이를 사용한다.
-        bf_pt, _ = best_f1_threshold(
-            s_val, y_val, objective="point", higher_is_anomaly=higher
-        )
-        thresholds["best_f1_point"] = bf_pt
+        oracle = best_f1_thresholds(s_val, y_val, higher_is_anomaly=higher)
+        thresholds["best_f1_point"] = oracle["point"][0]
         if thresholds.get("best_f1") is None:
-            bf_pa, _ = best_f1_threshold(
-                s_val, y_val, objective="point_adjust", higher_is_anomaly=higher
-            )
-            thresholds["best_f1"] = bf_pa
+            thresholds["best_f1"] = oracle["point_adjust"][0]
 
     live_by_mode: dict[str, Any] = {}
     if region.any() and len(score_e):

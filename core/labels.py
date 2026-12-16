@@ -9,8 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[1]
-LABEL_DIR = REPO / "data" / "labels"
+from core.cache import LABEL_DIR
 
 
 def label_path(plmn: str) -> Path:
@@ -62,5 +61,5 @@ def anomaly_mask_for_times(
             continue
         start = pd.to_datetime(item["start"], utc=True)
         end = pd.to_datetime(item.get("end") or item["start"], utc=True)
-        mask |= (t >= start) & (t <= end)
+        mask |= np.asarray((t >= start) & (t <= end), dtype=bool)
     return mask

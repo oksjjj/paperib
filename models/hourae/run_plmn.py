@@ -18,11 +18,9 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +30,6 @@ import torch
 
 REPO = Path(__file__).resolve().parents[2]
 MODEL_DIR = REPO / "models" / "hourae" / "model"
-PRED_DIR = REPO / "data" / "predictions"
 
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
@@ -41,7 +38,7 @@ from core.features import SAMPLE_MINUTES
 from core.data import prepare_unlabeled_base
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
-from core.predictions import mask_to_labels, metric_payload
+from core.predictions import finite_values, prediction_payload, metric_payload, save_prediction
 from models.pointae import (
     DecontaminatedAEArtifacts,
     device_for_run,
@@ -51,7 +48,7 @@ from models.pointae import (
 )
 
 
-from models.config import AEConfig
+from models.config import AEConfig, add_ae_arguments, ae_config_values, validate_ae_arguments
 
 def hour_summary(
     artifacts: dict[int, DecontaminatedAEArtifacts],
@@ -65,20 +62,7 @@ def hour_summary(
         rows.append(
             {
                 "hour": hour,
-                "n_train": art.n_train,
-                "n_removed_stage1": art.n_removed,
-                "removed_fraction": art.n_removed / art.n_train,
-                "n_final_train": art.n_train - art.n_removed,
-                "stage1_threshold_mse": art.stage1_threshold_mse,
-                "final_train_mse_mean": art.final_score_mean,
-                "final_train_mse_std": art.final_score_std,
-                "decision_threshold_sigma": cfg.threshold_sigma,
-                "decision_threshold_mse": (
-                    art.final_score_mean
-                    + cfg.threshold_sigma * art.final_score_std
-                ),
-                "stage1_final_train_loss": art.stage1_final_loss,
-                "final_final_train_loss": art.final_final_loss,
+                **art.training_summary(cfg.threshold_sigma),
             }
         )
 
@@ -110,17 +94,7 @@ def save_checkpoint(
             "feature_columns": cols,
             "config": asdict(cfg),
             "hours": {
-                str(hour): {
-                    "final_state": art.final_state,
-                    "stage1_state": art.stage1_state,
-                    "stage1_scaler": art.stage1_scaler,
-                    "final_scaler": art.final_scaler,
-                    "stage1_threshold_mse": art.stage1_threshold_mse,
-                    "final_score_mean": art.final_score_mean,
-                    "final_score_std": art.final_score_std,
-                    "n_train": art.n_train,
-                    "n_removed": art.n_removed,
-                }
+                str(hour): art.checkpoint_payload()
                 for hour, art in artifacts.items()
             },
         },
@@ -145,40 +119,20 @@ def write_prediction(
     artifacts: dict[int, DecontaminatedAEArtifacts],
     split_meta: dict[str, str],
 ) -> str:
-    # NaN 등 점수가 없는 위치는 제외하고 TRAIN 기준 임계치를 넘는 시점만 이상으로 예측한다.
-    pred = np.isfinite(scores) & (scores > threshold)
-    labels = mask_to_labels(
-        times,
-        pred,
-        scores,
-        f"hour_ae_{split_name}",
+    payload = prediction_payload(
+        plmn=plmn, source=f"hour_ae_{split_name}", model="hour_ae",
+        run_name="24h_iterative", eval_split=split_name,
+        times=times, scores=scores, threshold=threshold,
+        threshold_method="per_hour_clean_train_mse_mean_plus_sigma",
+        feature_columns=cols, split=split_meta, bundle=bundle,
     )
-
-    payload = {
-        "plmn": plmn,
-        "source": f"hour_ae_{split_name}",
-        "model": "hour_ae",
-        "run_name": "24h_iterative",
-        "eval_split": split_name,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-        "score_polarity": "higher_is_anomaly",
-        "threshold": float(threshold),
-        "threshold_method": "per_hour_clean_train_mse_mean_plus_sigma",
-        "timezone": cfg.timezone,
-        "n_hour_models": 24,
-        "feature_columns": cols,
-        "feature_mode": "core",
-        "n_scores": int(np.isfinite(scores).sum()),
-        "n_pred_points": int(pred.sum()),
-        "n_pred_segments": len(labels),
-        "split": split_meta,
-        "labels": labels,
-        "metrics": {
-            **metric_payload(bundle),
-            "test_held_out": split_name != "test",
-            "train_labels_used": False,
-            "validation_labels_used_for_training": False,
-        },
+    payload["timezone"] = cfg.timezone
+    payload["n_hour_models"] = 24
+    payload["metrics"].update(
+        test_held_out=split_name != "test", train_labels_used=False,
+        validation_labels_used_for_training=False,
+    )
+    payload.update({
         "training": {
             "method": "24_hour_autoencoder_iterative_decontamination",
             "config": asdict(cfg),
@@ -189,31 +143,13 @@ def write_prediction(
                 "라벨은 학습·점수 산출이 모두 끝난 뒤에만 읽는다."
             ),
         },
-        "score_series": {
-            "times": [pd.Timestamp(x).isoformat() for x in times],
-            "local_times": [
-                pd.Timestamp(x).isoformat() for x in local_times
-            ],
-            "hours": [int(x) for x in hours],
-            "scores": [
-                float(x) if np.isfinite(x) else None
-                for x in scores
-            ],
-            "raw_reconstruction_mse": [
-                float(x) if np.isfinite(x) else None
-                for x in raw_mse
-            ],
-            "threshold": float(threshold),
-        },
-    }
-
-    PRED_DIR.mkdir(parents=True, exist_ok=True)
-    path = PRED_DIR / f"{plmn}_hour_ae_{split_name}.json"
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+    })
+    payload["score_series"].update(
+        local_times=[pd.Timestamp(x).isoformat() for x in local_times],
+        raw_reconstruction_mse=finite_values(raw_mse),
+        hours=[int(x) for x in hours],
     )
-    return str(path)
+    return save_prediction(payload)
 
 
 def run(
@@ -279,6 +215,7 @@ def run(
 
     # 모델 학습이 끝난 후 각 split의 모든 시점에 해당 그룹의 최종 모델을 적용한다.
     # TRAIN의 제거된 시점도 여기서 점수를 계산한다. 추론이므로 파라미터를 갱신하지 않는다.
+    model_cache = {}
     train_scores, _train_raw = score_grouped_models(
         prep["train"],
         prep["train_hours"],
@@ -286,6 +223,7 @@ def run(
         n_features=len(prep["cols"]),
         cfg=cfg,
         device=device,
+        model_cache=model_cache,
     )
     valid_scores, valid_raw = score_grouped_models(
         prep["valid"],
@@ -294,15 +232,18 @@ def run(
         n_features=len(prep["cols"]),
         cfg=cfg,
         device=device,
+        model_cache=model_cache,
     )
-    test_scores, test_raw = score_grouped_models(
-        prep["test"],
-        prep["test_hours"],
-        artifacts,
-        n_features=len(prep["cols"]),
-        cfg=cfg,
-        device=device,
-    )
+    if eval_test:
+        test_scores, test_raw = score_grouped_models(
+            prep["test"],
+            prep["test_hours"],
+            artifacts,
+            n_features=len(prep["cols"]),
+            cfg=cfg,
+            device=device,
+            model_cache=model_cache,
+        )
 
     # 그룹별 clean TRAIN 평균/표준편차로 이미 z-score를 만들었으므로 공통 z 임계치를 사용한다.
     threshold = float(cfg.threshold_sigma)
@@ -321,9 +262,9 @@ def run(
     # 중요: 학습과 점수 산출이 완료된 뒤에야 전문가 GT를 읽는다. 아래에서는 성능 평가에만 사용한다.
     label_doc = load_labels(plmn)
     y_full = anomaly_mask_for_times(
-        prep["df"]["time"],
+        prep["times"],
         label_doc.get("labels"),
-    ).astype(bool)
+    )
     # 점수와 GT가 동일한 시간순 split 및 인덱스를 사용하도록 원본 마스크를 자른다.
     y_valid = y_full[prep["train_end"] : prep["valid_end"]]
     y_test = y_full[prep["valid_end"] :]
@@ -453,17 +394,7 @@ def main() -> None:
     # CLI 파서를 만들고, -h 도움말 description에 파일 맨 위 docstring(__doc__)을 넣는다.
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plmn", default="P0480")
-    p.add_argument("--timezone", default="Asia/Seoul")
-    p.add_argument("--stage1_remove_pct", type=float, default=5.0)
-    p.add_argument("--threshold_sigma", type=float, default=3.0)
-    p.add_argument("--hidden_dim", type=int, default=32)
-    p.add_argument("--latent_dim", type=int, default=8)
-    p.add_argument("--stage1_epochs", type=int, default=50)
-    p.add_argument("--final_epochs", type=int, default=100)
-    p.add_argument("--batch_size", type=int, default=128)
-    p.add_argument("--lr", type=float, default=1e-3)
-    p.add_argument("--weight_decay", type=float, default=1e-5)
-    p.add_argument("--seed", type=int, default=2)
+    add_ae_arguments(p)
     p.add_argument(
         "--eval_test",
         action="store_true",
@@ -471,35 +402,10 @@ def main() -> None:
     )
     args = p.parse_args()
 
-    if not (0.0 < args.stage1_remove_pct < 50.0):
-        p.error("--stage1_remove_pct는 (0, 50) 사이여야 합니다")
-    if args.threshold_sigma <= 0:
-        p.error("--threshold_sigma는 0보다 커야 합니다")
-    if args.hidden_dim < 2:
-        p.error("--hidden_dim은 2 이상이어야 합니다")
-    if args.latent_dim < 1 or args.latent_dim >= args.hidden_dim:
-        p.error("--latent_dim은 1 이상이고 hidden_dim보다 작아야 합니다")
-    if args.stage1_epochs < 1 or args.final_epochs < 1:
-        p.error("epochs는 1 이상이어야 합니다")
-    if args.batch_size < 1:
-        p.error("--batch_size는 1 이상이어야 합니다")
-    if args.lr <= 0:
-        p.error("--lr는 0보다 커야 합니다")
+    validate_ae_arguments(p, args)
 
     # argparse로 받은 실험 설정을 AEConfig에 전달한다. 실제 모델 학습은 run()에서 시작한다.
-    cfg = AEConfig(
-        timezone=args.timezone,
-        stage1_remove_pct=args.stage1_remove_pct,
-        threshold_sigma=args.threshold_sigma,
-        hidden_dim=args.hidden_dim,
-        latent_dim=args.latent_dim,
-        stage1_epochs=args.stage1_epochs,
-        final_epochs=args.final_epochs,
-        batch_size=args.batch_size,
-        lr=args.lr,
-        weight_decay=args.weight_decay,
-        seed=args.seed,
-    )
+    cfg = AEConfig(**ae_config_values(args))
 
     run(
         plmn=args.plmn,

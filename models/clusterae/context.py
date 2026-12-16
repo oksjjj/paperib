@@ -11,13 +11,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from sklearn.metrics import silhouette_score
-from sklearn.preprocessing import RobustScaler
 
-def local_slot_ids(local_times: pd.Series) -> np.ndarray:
-    """로컬 시각을 5분 단위 slot 번호(00:00=0, ..., 23:55=287)로 변환한다."""
-    hour = local_times.dt.hour.to_numpy(dtype=np.int16)
-    minute = local_times.dt.minute.to_numpy(dtype=np.int16)
-    return (hour * 12 + minute // 5).astype(np.int16)
+from core.features import fit_robust_scaler
 
 
 def slot_label(slot: int) -> str:
@@ -25,12 +20,6 @@ def slot_label(slot: int) -> str:
     hour = int(slot) // 12
     minute = (int(slot) % 12) * 5
     return f"{hour:02d}:{minute:02d}"
-
-
-def robust_mad(x: np.ndarray, axis: int = 0) -> np.ndarray:
-    # MAD는 평균이 아니라 중앙값으로부터의 절대 편차의 중앙값이다. axis=0이면 특성마다 계산한다.
-    med = np.median(x, axis=axis)
-    return np.median(np.abs(x - np.expand_dims(med, axis=axis)), axis=axis)
 
 
 def build_train_slot_profiles(
@@ -47,12 +36,8 @@ def build_train_slot_profiles(
     시계방향 거리상 가장 가까운 TRAIN 관측 slot의 profile을 복사한다.
     """
     # 첫 번째 scaling은 counter마다 다른 크기가 거리 계산에 과도하게 영향을 주지 않게 한다.
-    clustering_input_scaler = RobustScaler(
-        with_centering=True,
-        with_scaling=True,
-        quantile_range=(25.0, 75.0),
-    )
-    train_scaled = clustering_input_scaler.fit_transform(train_raw)
+    clustering_input_scaler = fit_robust_scaler(train_raw)
+    train_scaled = clustering_input_scaler.transform(train_raw)
 
     observed_slots = np.unique(train_slots).astype(int)
     if observed_slots.size == 0:
@@ -98,12 +83,8 @@ def build_train_slot_profiles(
 
     # (288,F 또는 2F)로 쌓은 profile의 열별 scale을 다시 조정하여 SSE와 silhouette에 사용한다.
     profile_matrix = np.vstack(profiles)
-    profile_scaler = RobustScaler(
-        with_centering=True,
-        with_scaling=True,
-        quantile_range=(25.0, 75.0),
-    )
-    profile_matrix_scaled = profile_scaler.fit_transform(profile_matrix)
+    profile_scaler = fit_robust_scaler(profile_matrix)
+    profile_matrix_scaled = profile_scaler.transform(profile_matrix)
 
     return {
         "slots": all_slots,

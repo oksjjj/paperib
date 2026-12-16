@@ -12,6 +12,8 @@ from sklearn.preprocessing import RobustScaler
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
+from core.features import fit_robust_scaler
+
 
 class PointAutoEncoder(nn.Module):
     """한 시점의 F개 feature를 잠재공간으로 압축했다가 다시 복원하는 공통 AE."""
@@ -59,17 +61,6 @@ def device_for_run() -> torch.device:
     if torch.cuda.is_available():
         return torch.device("cuda")
     return torch.device("cpu")
-
-
-def fit_robust_scaler(x: np.ndarray) -> RobustScaler:
-    """feature별 median/IQR 기반 RobustScaler를 TRAIN 배열에 fit한다."""
-    scaler = RobustScaler(
-        with_centering=True,
-        with_scaling=True,
-        quantile_range=(25.0, 75.0),
-    )
-    scaler.fit(x)
-    return scaler
 
 
 def train_point_autoencoder(
@@ -192,6 +183,41 @@ class DecontaminatedAEArtifacts:
     n_removed: int
     stage1_final_loss: float
     final_final_loss: float
+    final_clean_scores: np.ndarray | None = None
+
+    def training_summary(self, threshold_sigma: float) -> dict:
+        """시간 그룹의 학습 및 threshold 진단 통계."""
+        return {
+            "n_train": self.n_train,
+            "n_removed_stage1": self.n_removed,
+            "removed_fraction": self.n_removed / self.n_train,
+            "n_final_train": self.n_train - self.n_removed,
+            "stage1_threshold_mse": self.stage1_threshold_mse,
+            "final_train_mse_mean": self.final_score_mean,
+            "final_train_mse_std": self.final_score_std,
+            "decision_threshold_sigma": threshold_sigma,
+            "decision_threshold_mse": self.final_score_mean + threshold_sigma * self.final_score_std,
+            "stage1_final_train_loss": self.stage1_final_loss,
+            "final_final_train_loss": self.final_final_loss,
+        }
+
+    def checkpoint_payload(self, *, include_losses: bool = False) -> dict:
+        """자체 AE checkpoint 필드를 기존 형식으로 반환한다."""
+        payload = {
+            "final_state": self.final_state,
+            "stage1_state": self.stage1_state,
+            "stage1_scaler": self.stage1_scaler,
+            "final_scaler": self.final_scaler,
+            "stage1_threshold_mse": self.stage1_threshold_mse,
+            "final_score_mean": self.final_score_mean,
+            "final_score_std": self.final_score_std,
+            "n_train": self.n_train,
+            "n_removed": self.n_removed,
+        }
+        if include_losses:
+            payload.update(stage1_final_loss=self.stage1_final_loss,
+                           final_final_loss=self.final_final_loss)
+        return payload
 
 
 def fit_decontaminated_group(
@@ -301,6 +327,7 @@ def fit_decontaminated_group(
         n_removed=int((~clean_mask).sum()),
         stage1_final_loss=float(stage1_hist[-1]),
         final_final_loss=float(final_hist[-1]),
+        final_clean_scores=final_clean_scores,
     )
 
 
@@ -313,8 +340,11 @@ def score_grouped_models(
     cfg: Any,
     device: torch.device,
     time_features: np.ndarray | None = None,
+    model_cache: dict[int, PointAutoEncoder] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """각 시점을 자신의 group 모델로 추론해 z-score와 raw MSE를 원래 순서로 반환한다."""
+    # 동일한 학습 실행 내 split 간 최종 모델 복원을 재사용한다.
+    models = {} if model_cache is None else model_cache
     raw_mse = np.full(len(values_raw), np.nan, dtype=np.float64)
     z_scores = np.full(len(values_raw), np.nan, dtype=np.float64)
 
@@ -326,14 +356,16 @@ def score_grouped_models(
         if idx.size == 0:
             continue
 
-        model = build_point_autoencoder_from_state(
-            art.final_state,
-            n_features=n_features,
-            hidden_dim=int(cfg.hidden_dim),
-            latent_dim=int(cfg.latent_dim),
-            device=device,
-            time_dim=0 if time_features is None else time_features.shape[1],
-        )
+        if group_id not in models:
+            models[group_id] = build_point_autoencoder_from_state(
+                art.final_state,
+                n_features=n_features,
+                hidden_dim=int(cfg.hidden_dim),
+                latent_dim=int(cfg.latent_dim),
+                device=device,
+                time_dim=0 if time_features is None else time_features.shape[1],
+            )
+        model = models[group_id]
         x = art.final_scaler.transform(values_raw[idx]).astype(np.float32)
         # 추론 시에도 학습과 동일하게 기존 counter feature 뒤에 시간 feature를 붙인다.
         if time_features is not None:

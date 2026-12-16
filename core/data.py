@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from core.cache import CACHE_DIR, DATA_DIR, data_signature
+from core.cache import CACHE_DIR, DATA_DIR, data_signature, merge_plmn_parts, read_valid_plmn_cache
 from core.features import metric_columns
 
 DEFAULT_TRAIN_RATIO = 0.6
@@ -37,19 +37,15 @@ def load_plmn(
     signature = data_signature(data_dir)
 
     # 캐시 hit: 저장된 signature가 현재 raw와 같으면 바로 반환
-    if use_cache and cache_path.exists():
-        try:
-            cached = pd.read_pickle(cache_path)
-            if cached.attrs.get("signature") == signature:
-                return cached
-        except Exception:
-            # 깨진/구버전 pickle은 무시하고 아래에서 다시 만든다.
-            pass
+    if use_cache:
+        cached = read_valid_plmn_cache(cache_path, signature)
+        if cached is not None:
+            return cached
 
     # --- 캐시 miss: raw CSV에서 해당 PLMN만 모아 재구성 ---
     # Path.glob: 디렉터리에서 패턴(*.csv)에 맞는 파일 경로를 순회한다.
     # sorted로 파일 처리 순서를 이름 기준 고정한다.
-    csv_files = sorted(data_dir.glob("*.csv"))
+    csv_files = [data_dir / name for name, _, _ in signature]
     if not csv_files:
         raise FileNotFoundError(f"raw CSV가 없습니다: {data_dir}")
 
@@ -66,15 +62,7 @@ def load_plmn(
     if not parts:
         raise ValueError(f"PLMN={plmn} 데이터가 없습니다.")
 
-    # 여러 CSV 조각을 하나로 합치고 시간순으로 정렬
-    df = pd.concat(parts, ignore_index=True)
-    # sort_values("time"): time 컬럼 기준으로 오름차순 정렬
-    # reset_index(drop=True): 정렬로 헝클어진 인덱스를 0,1,2...로 다시 매기고
-    #   옛 인덱스는 버리고(drop) 새 연속 인덱스만 남긴다.
-    df = df.sort_values("time").reset_index(drop=True)
-    df["time"] = pd.to_datetime(df["time"], utc=True)
-    # 다음에 캐시 유효성 비교할 때 쓸 signature를 DataFrame에 붙인다.
-    df.attrs["signature"] = signature
+    df = merge_plmn_parts(parts, signature)
 
     if use_cache:
         try:

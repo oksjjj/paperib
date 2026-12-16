@@ -2,30 +2,21 @@
 from __future__ import annotations
 
 import argparse
-import json
 from dataclasses import asdict
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from core.features import SAMPLE_MINUTES
+from core.features import SAMPLE_MINUTES, time_features
 from core.data import prepare_unlabeled_base
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
-from core.predictions import mask_to_labels, metric_payload
-from models.config import AEConfig
+from core.predictions import finite_values, prediction_payload, save_prediction
+from models.config import AEConfig, add_ae_arguments, validate_ae_arguments
 from models.pointae import device_for_run, fit_decontaminated_group, score_grouped_models
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def time_features(local_times):
-    """하루 288개 slot을 원 위의 두 좌표로 표현한다. 시간은 복원하지 않는다."""
-    slot = local_times.dt.hour.to_numpy() * 12 + local_times.dt.minute.to_numpy() // 5
-    angle = 2 * np.pi * slot / 288
-    return np.column_stack((np.sin(angle), np.cos(angle))).astype(np.float32)
 
 
 def run(plmn, cfg, eval_test=False):
@@ -39,11 +30,14 @@ def run(plmn, cfg, eval_test=False):
         group_name="TimeAE", time_features=context[:a],
     )
     scores = {}
-    for name, lo, hi in (("train", 0, a), ("valid", a, b), ("test", b, len(context))):
+    model_cache = {}
+    for name, lo, hi in (("valid", a, b), ("test", b, len(context))):
+        if name == "test" and not eval_test:
+            continue
         scores[name] = score_grouped_models(
             prep[name], np.zeros(hi-lo, dtype=int), {0: art},
             n_features=len(prep["cols"]), cfg=cfg, device=device,
-            time_features=context[lo:hi],
+            time_features=context[lo:hi], model_cache=model_cache,
         )
 
     # checkpoint에는 두 단계 scaler/weight 및 시간 feature 정의를 보존한다.
@@ -51,46 +45,35 @@ def run(plmn, cfg, eval_test=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"feature_columns": prep["cols"], "config": asdict(cfg),
                 "time_dim": 2, "time_encoding": "daily_slot_sin_cos",
-                "artifacts": asdict(art)}, path)
+                "artifacts": art.checkpoint_payload(include_losses=True)}, path)
 
     # 전문가 라벨은 학습과 점수 산출이 모두 끝난 뒤 평가에만 읽는다.
-    y = anomaly_mask_for_times(prep["df"]["time"], load_labels(plmn).get("labels")).astype(bool)
+    y = anomaly_mask_for_times(prep["times"], load_labels(plmn).get("labels"))
     window = resolve_vus_window(y[a:b], None)
     threshold = float(cfg.threshold_sigma)
-    pred_dir = ROOT / "data/predictions"
-    pred_dir.mkdir(parents=True, exist_ok=True)
     for name, lo, hi in (("valid", a, b), ("test", b, len(y))):
         if name == "test" and not eval_test:
             continue
         z, mse = scores[name]
         times = prep["times"].iloc[lo:hi].reset_index(drop=True)
-        pred = np.isfinite(z) & (z > threshold)
         bundle = evaluate_valid(y[lo:hi], z, threshold,
                                 vus_window=window, sample_minutes=SAMPLE_MINUTES)
-        labels = mask_to_labels(times, pred, z, f"time_ae_{name}")
-        payload = {
-            "plmn": plmn, "source": f"time_ae_{name}", "model": "time_ae",
-            "run_name": "daily_time_conditioned", "eval_split": name,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "score_polarity": "higher_is_anomaly", "threshold": threshold,
-            "threshold_method": "clean_train_mse_mean_plus_sigma",
-            "timezone": cfg.timezone, "feature_columns": prep["cols"],
-            "feature_mode": "core", "split": prep["split"],
-            "n_scores": int(np.isfinite(z).sum()), "n_pred_points": int(pred.sum()),
-            "n_pred_segments": len(labels), "labels": labels,
-            "metrics": {**metric_payload(bundle), "train_labels_used": False,
-                        "validation_labels_used_for_training": False},
-            "training": {"config": asdict(cfg), "time_encoding": "daily_slot_sin_cos",
-                         "n_train": art.n_train, "n_removed_stage1": art.n_removed,
-                         "final_train_mse_mean": art.final_score_mean,
-                         "final_train_mse_std": art.final_score_std},
-            "score_series": {"times": [t.isoformat() for t in times],
-                             "scores": [float(v) if np.isfinite(v) else None for v in z],
-                             "raw_reconstruction_mse": [float(v) if np.isfinite(v) else None for v in mse],
-                             "threshold": threshold},
+        payload = prediction_payload(
+            plmn=plmn, source=f"time_ae_{name}", model="time_ae",
+            run_name="daily_time_conditioned", eval_split=name, times=times,
+            scores=z, threshold=threshold, threshold_method="clean_train_mse_mean_plus_sigma",
+            feature_columns=prep["cols"], split=prep["split"], bundle=bundle,
+        )
+        payload["timezone"] = cfg.timezone
+        payload["metrics"].update(train_labels_used=False, validation_labels_used_for_training=False)
+        payload["training"] = {
+            "config": asdict(cfg), "time_encoding": "daily_slot_sin_cos",
+            "n_train": art.n_train, "n_removed_stage1": art.n_removed,
+            "final_train_mse_mean": art.final_score_mean,
+            "final_train_mse_std": art.final_score_std,
         }
-        out = pred_dir / f"{plmn}_time_ae_{name}.json"
-        out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload["score_series"]["raw_reconstruction_mse"] = finite_values(mse)
+        out = save_prediction(payload)
         print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} 저장={out}", flush=True)
 
 
@@ -99,17 +82,11 @@ def main():
     p.add_argument("--plmn", default="P0480")
     p.add_argument("--eval_test", action="store_true")
     # HourAE와 동일한 기본 학습 설정으로 비교한다.
-    defaults = AEConfig()
-    for key in ("timezone", "stage1_remove_pct", "threshold_sigma", "hidden_dim",
-                "latent_dim", "stage1_epochs", "final_epochs", "batch_size", "lr",
-                "weight_decay", "seed"):
-        value = getattr(defaults, key)
-        p.add_argument("--" + key, type=type(value), default=value)
+    add_ae_arguments(p)
     args = vars(p.parse_args())
     plmn, eval_test = args.pop("plmn"), args.pop("eval_test")
     cfg = AEConfig(**args)
-    if not 0 < cfg.stage1_remove_pct < 50 or cfg.threshold_sigma <= 0:
-        p.error("stage1_remove_pct는 (0, 50) 사이, threshold_sigma는 양수여야 합니다")
+    validate_ae_arguments(p, cfg, full=False)
     run(plmn, cfg, eval_test)
 
 

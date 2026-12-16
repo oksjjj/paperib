@@ -2,25 +2,22 @@
 from __future__ import annotations
 
 import argparse
-import json
 from dataclasses import asdict
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from core.data import prepare_unlabeled_base
-from core.features import SAMPLE_MINUTES, PAPER_PLMNS
+from core.features import SAMPLE_MINUTES, PAPER_PLMNS, time_features, fit_robust_scaler
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
-from core.predictions import mask_to_labels, metric_payload
-from models.config import AEConfig
+from core.predictions import finite_values, prediction_payload, save_prediction
+from models.config import AEConfig, add_ae_arguments, validate_ae_arguments
 from models.pointae import (
-    device_for_run, fit_decontaminated_group, fit_robust_scaler,
+    device_for_run, fit_decontaminated_group,
     score_grouped_models,
 )
-from models.timeae.run_plmn import time_features
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ("dual_temporal_ae", "dual_point_ae", "dual_ae")
@@ -97,7 +94,7 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
         "config": asdict(cfg), "window": window, "cause_columns": cause_cols,
-        "temporal_artifacts": asdict(temporal_art), "point_artifacts": asdict(point_art),
+        "temporal_artifacts": temporal_art.checkpoint_payload(include_losses=True), "point_artifacts": point_art.checkpoint_payload(include_losses=True),
         "point_attempt_scaler": attempt_scaler,
         "temporal_conditions": ["sin", "cos"],
         "point_conditions": ["sin", "cos", "M971"],
@@ -105,10 +102,8 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
 
     # 전문가 라벨은 두 모델 학습과 모든 score 산출이 끝난 뒤에만 읽는다.
     # 개별 branch도 기존 전체 이상 이벤트 GT를 사용한다(유형별 GT 평가는 아님).
-    y = anomaly_mask_for_times(prep["df"]["time"], load_labels(plmn).get("labels")).astype(bool)
+    y = anomaly_mask_for_times(prep["times"], load_labels(plmn).get("labels"))
     vus_window = resolve_vus_window(y[a:b], None)
-    pred_dir = ROOT / "data/predictions"
-    pred_dir.mkdir(parents=True, exist_ok=True)
     branches = (
         ("dual_temporal_ae", temporal_z, temporal_mse, ["M971"], temporal_art),
         ("dual_point_ae", point_z, point_mse, cause_cols, point_art),
@@ -120,18 +115,9 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
         times = prep["times"].iloc[lo:hi].reset_index(drop=True)
         for model, z, mse, features, art in branches:
             s = z[lo:hi]
-            pred = np.isfinite(s) & (s > threshold)
             source = f"{model}_{split}"
-            labels = mask_to_labels(times, pred, s, source)
             bundle = evaluate_valid(y[lo:hi], s, threshold, vus_window=vus_window,
                                     sample_minutes=SAMPLE_MINUTES)
-            series = {"times": [t.isoformat() for t in times],
-                      "scores": [float(v) if np.isfinite(v) else None for v in s],
-                      "threshold": threshold}
-            if mse is not None:
-                series["raw_reconstruction_mse"] = [
-                    float(v) if np.isfinite(v) else None for v in mse[lo:hi]
-                ]
             training = {"config": asdict(cfg), "window": window,
                         "time_encoding": "daily_slot_sin_cos"}
             if art is not None:
@@ -142,23 +128,20 @@ def run(plmn: str, cfg: AEConfig, window: int = 12, eval_test: bool = False):
                 training["fusion"] = "max_branch_z"
             if model == "dual_point_ae":
                 training["condition_columns"] = ["sin", "cos", "M971"]
-            payload = {
-                "plmn": plmn, "source": source, "model": model,
-                "run_name": "paperib", "eval_split": split,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-                "score_polarity": "higher_is_anomaly", "threshold": threshold,
-                "threshold_method": "max_branch_z" if art is None else "clean_train_mse_mean_plus_sigma",
-                "timezone": cfg.timezone, "feature_columns": features,
-                "feature_mode": "core", "split": prep["split"],
-                "n_scores": int(np.isfinite(s).sum()), "n_pred_points": int(pred.sum()),
-                "n_pred_segments": len(labels), "labels": labels,
-                "metrics": {**metric_payload(bundle), "train_labels_used": False,
-                            "validation_labels_used_for_training": False,
-                            "gt_scope": "all_attach_anomalies"},
-                "training": training, "score_series": series,
-            }
-            out = pred_dir / f"{plmn}_{source}.json"
-            out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            payload = prediction_payload(
+                plmn=plmn, source=source, model=model, run_name="paperib",
+                eval_split=split, times=times, scores=s, threshold=threshold,
+                threshold_method="max_branch_z" if art is None else "clean_train_mse_mean_plus_sigma",
+                feature_columns=features, split=prep["split"], bundle=bundle,
+            )
+            payload["timezone"] = cfg.timezone
+            payload["metrics"].update(train_labels_used=False,
+                                      validation_labels_used_for_training=False,
+                                      gt_scope="all_attach_anomalies")
+            payload["training"] = training
+            if mse is not None:
+                payload["score_series"]["raw_reconstruction_mse"] = finite_values(mse[lo:hi])
+            out = save_prediction(payload)
             print(f"{plmn} {source} VUS-PR={payload['metrics']['vus_pr']} 저장={out}", flush=True)
 
 
@@ -169,18 +152,14 @@ def main():
     scope.add_argument("--all", action="store_true")
     p.add_argument("--window", type=int, default=12)
     p.add_argument("--eval_test", action="store_true")
-    defaults = AEConfig()
-    for key in ("timezone", "stage1_remove_pct", "threshold_sigma", "hidden_dim",
-                "latent_dim", "stage1_epochs", "final_epochs", "batch_size", "lr",
-                "weight_decay", "seed"):
-        value = getattr(defaults, key)
-        p.add_argument("--" + key, type=type(value), default=value)
+    add_ae_arguments(p)
     args = vars(p.parse_args())
     plmn, all_plmns = args.pop("plmn"), args.pop("all")
     window, eval_test = args.pop("window"), args.pop("eval_test")
     cfg = AEConfig(**args)
-    if not 0 < cfg.stage1_remove_pct < 50 or cfg.threshold_sigma <= 0 or window < 2:
-        p.error("제거 비율은 (0,50), threshold는 양수, window는 2 이상이어야 합니다.")
+    validate_ae_arguments(p, cfg, full=False)
+    if window < 2:
+        p.error("window는 2 이상이어야 합니다.")
     for target in PAPER_PLMNS if all_plmns else (plmn,):
         run(target, cfg, window, eval_test)
 

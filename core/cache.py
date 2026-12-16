@@ -14,6 +14,7 @@ DATA_ROOT = REPO / "data"
 DATA_DIR = DATA_ROOT / "raw"
 CACHE_DIR = DATA_ROOT / "cache"
 LABEL_DIR = DATA_ROOT / "labels"
+PRED_DIR = DATA_ROOT / "predictions"
 
 RANK_CACHE_PATH = LABEL_DIR / "plmn_rank.csv"
 RANK_SIGNATURE_PATH = CACHE_DIR / "plmn_rank.signature"
@@ -33,13 +34,13 @@ def data_signature(data_dir: Path = DATA_DIR) -> tuple[tuple[str, int, int], ...
     return tuple(rows)
 
 
-def data_signature_text(data_dir: Path = DATA_DIR) -> str:
+def data_signature_text(data_dir: Path = DATA_DIR, *, signature=None) -> str:
     """raw CSV signature를 파일 저장/비교에 사용할 안정적인 문자열로 반환한다."""
     # json.dumps: Python 객체(튜플 목록) → JSON 문자열로 직렬화한다.
     #   예: (("a.csv", 10, 99),) → '[["a.csv",10,99]]'
     # ensure_ascii=False: 한글 등 비ASCII를 \uXXXX로 이스케이프하지 않음
     # separators=(",", ":"): 공백 없는 콤팩트 JSON → 비교/저장 결과가 항상 동일
-    return json.dumps(data_signature(data_dir), ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(data_signature(data_dir) if signature is None else signature, ensure_ascii=False, separators=(",", ":"))
 
 
 # plmn: str | None = None
@@ -97,3 +98,23 @@ def load_ranking(top_n: int | None = None) -> pd.DataFrame:
     if top_n is not None:
         rank_df = rank_df.head(top_n).copy()
     return rank_df.reset_index(drop=True)
+
+
+def read_valid_plmn_cache(path: Path, signature) -> pd.DataFrame | None:
+    """signature가 일치하는 캐시만 반환한다. 손상된 캐시는 다시 생성한다."""
+    if path.exists():
+        try:
+            cached = pd.read_pickle(path)
+            if cached.attrs.get("signature") == signature:
+                return cached
+        except Exception:
+            pass
+    return None
+
+
+def merge_plmn_parts(parts: list[pd.DataFrame], signature) -> pd.DataFrame:
+    """raw 조각을 기존 방식 그대로 병합하고 cache signature를 기록한다."""
+    df = pd.concat(parts, ignore_index=True).sort_values("time").reset_index(drop=True)
+    df["time"] = pd.to_datetime(df["time"], utc=True)
+    df.attrs["signature"] = signature
+    return df

@@ -42,6 +42,8 @@ from core.cache import (  # noqa: E402
     RANK_CACHE_PATH,
     data_signature_text,
     save_ranking_cache,
+    merge_plmn_parts,
+    read_valid_plmn_cache,
 )
 from core.features import PAPER_PLMNS  # noqa: E402
 
@@ -63,8 +65,9 @@ def _build_all_caches(
     LABEL_DIR.mkdir(parents=True, exist_ok=True)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     signature = data_signature(DATA_DIR)
+    print(f"signature: {data_signature_text(signature=signature)}")
 
-    csv_files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith(".csv"))
+    csv_files = [name for name, _, _ in signature]
     if not csv_files:
         raise FileNotFoundError(f"CSV 파일이 없습니다: {str(DATA_DIR.resolve())}")
 
@@ -109,7 +112,7 @@ def _build_all_caches(
         .reset_index(drop=True)
     )
     rank_df.insert(0, "rank", rank_df.index + 1)
-    save_ranking_cache(rank_df, data_signature_text(DATA_DIR))
+    save_ranking_cache(rank_df, data_signature_text(signature=signature))
 
     # 3. raw 데이터 수집 및 누락 검사가 완료된 후 PLMN별 pickle을 저장한다.
     # 기존 캐시를 미리 삭제하지 않으므로 raw 조회 실패 시 기존 캐시가 유지된다.
@@ -119,28 +122,15 @@ def _build_all_caches(
     written = 0
     skipped = 0
     for i, plmn in enumerate(write_plmns, start=1):
-        cache_path = str(CACHE_DIR / f"{plmn}.pkl")
-        # 일반 실행에서는 signature가 일치하는 기존 캐시의 병합과 저장을 생략한다.
-        # --force를 지정하면 기존 캐시 검사를 건너뛰고 다시 저장한다.
-        # 캐시 읽기 오류 또는 signature 불일치 시에도 새로 생성한다.
-        if not force and os.path.exists(cache_path):
-            try:
-                cached = pd.read_pickle(cache_path)
-                if cached.attrs.get("signature") == signature:
-                    skipped += 1
-                    if i % 100 == 0 or i == len(write_plmns):
-                        print(f"  [{i}/{len(write_plmns)}] 건너뜀 {plmn} (최신)")
-                    continue
-            except Exception:
-                pass
+        cache_path = CACHE_DIR / f"{plmn}.pkl"
+        if not force and read_valid_plmn_cache(cache_path, signature) is not None:
+            skipped += 1
+            if i % 100 == 0 or i == len(write_plmns):
+                print(f"  [{i}/{len(write_plmns)}] 건너뜀 {plmn} (최신)")
+            continue
 
-        # 4. 여러 CSV의 동일 PLMN 행을 병합하고 시간순 정렬 및 UTC 변환을 수행한다.
-        # 원래 counter 값은 유지하며 중복 timestamp 제거 또는 보간은 하지 않는다.
-        df = pd.concat(parts[plmn], ignore_index=True)
-        df = df.sort_values("time").reset_index(drop=True)
-        df["time"] = pd.to_datetime(df["time"], utc=True)
-        # DataFrame에 원본 signature를 함께 저장해 이후 cache 유효성 검사에 사용한다.
-        df.attrs["signature"] = signature
+        # 단일 PLMN 로더와 동일한 병합 및 UTC 변환을 사용한다.
+        df = merge_plmn_parts(parts[plmn], signature)
         df.to_pickle(cache_path)
         written += 1
         # 캐시 저장이 완료된 PLMN의 원본 DataFrame 조각에 대한 참조를 해제하여 메모리 사용량을 줄인다.
@@ -166,7 +156,6 @@ def preprocess(
     print(f"캐시 경로:    {str(CACHE_DIR.resolve())}")
     print(f"라벨 경로:    {str(LABEL_DIR.resolve())}")
     print("기존 라벨 JSON: 유지")
-    print(f"signature: {data_signature_text(DATA_DIR)}")
 
     # 논문 대상 전체의 캐시 생성 및 순위 저장을 수행한다.
     rank_df, written = _build_all_caches(force=force)

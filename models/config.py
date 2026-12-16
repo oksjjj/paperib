@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+import argparse
 
 
 # @dataclass: 필드를 선언하면 __init__/비교 등을 자동 생성해 주는 데코레이터.
@@ -28,3 +29,35 @@ class AEConfig:
     weight_decay: float = 1e-5
     # 재현성을 위한 난수 초기값.
     seed: int = 2
+
+
+def add_ae_arguments(parser: argparse.ArgumentParser) -> None:
+    """자체 AE 모델의 공통 CLI 기본값은 AEConfig 한 곳에서 관리한다."""
+    defaults = AEConfig()
+    for field in fields(AEConfig):
+        value = getattr(defaults, field.name)
+        parser.add_argument("--" + field.name, type=type(value), default=value)
+
+
+def ae_config_values(config) -> dict:
+    """Namespace 또는 config에서 AE 공통 필드만 추출한다."""
+    return {field.name: getattr(config, field.name) for field in fields(AEConfig)}
+
+
+def validate_ae_arguments(parser: argparse.ArgumentParser, config, *, full: bool = True) -> None:
+    if not 0 < config.stage1_remove_pct < 50:
+        parser.error("--stage1_remove_pct는 (0, 50) 사이여야 합니다")
+    if config.threshold_sigma <= 0:
+        parser.error("--threshold_sigma는 0보다 커야 합니다")
+    if not full:
+        return
+    if config.hidden_dim < 2:
+        parser.error("--hidden_dim은 2 이상이어야 합니다")
+    if config.latent_dim < 1 or config.latent_dim >= config.hidden_dim:
+        parser.error("--latent_dim은 1 이상이고 hidden_dim보다 작아야 합니다")
+    if config.stage1_epochs < 1 or config.final_epochs < 1:
+        parser.error("epochs는 1 이상이어야 합니다")
+    if config.batch_size < 1:
+        parser.error("--batch_size는 1 이상이어야 합니다")
+    if config.lr <= 0:
+        parser.error("--lr는 0보다 커야 합니다")

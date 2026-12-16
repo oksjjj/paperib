@@ -34,18 +34,17 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.data import prepare_unlabeled_base
-from core.labels import anomaly_mask_for_times, load_labels
-from core.metrics import detection_delay, event_f1, false_alarms_per_day, point_prf
+from core.labels import anomaly_mask_for_times, load_labels, label_path
+from core.cache import PRED_DIR, data_signature
+from core.metrics import binary_metrics
 from core.predictions import read_json
 from models.pointae import build_point_autoencoder_from_state, reconstruction_mse
 
-PRED_DIR = ROOT / "data" / "predictions"
-LABEL_DIR = ROOT / "data" / "labels"
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 RESULT_DIR = ROOT / "results"
 
-from core.features import SAMPLE_MINUTES, PAPER_PLMNS
-from models.clusterae.context import context_ids_from_slots, local_slot_ids, slot_label
+from core.features import SAMPLE_MINUTES, PAPER_PLMNS, local_slot_ids
+from models.clusterae.context import context_ids_from_slots, slot_label
 from models.clusterae.config import ClusterAEConfig
 
 
@@ -68,6 +67,22 @@ def _clean_train_scores(
     # 이전 checkpoint에는 관측 간격이 Config에 저장되어 있었다.
     cfg_dict.pop("sample_minutes", None)
     cfg = ClusterAEConfig(**cfg_dict)
+    # 새 체크포인트에는 학습에서 이미 계산한 clean TRAIN score가 있다.
+    # raw 데이터가 바뀌었거나 구버전이면 이전처럼 모델로부터 다시 계산한다.
+    contexts = checkpoint.get("contexts") or {}
+    if contexts and checkpoint.get("raw_signature") == data_signature():
+        stored = {}
+        for key, item in contexts.items():
+            if item.get("final_clean_scores") is None:
+                break
+            scores = np.asarray(item["final_clean_scores"], dtype=np.float64)
+            scores = scores[np.isfinite(scores)]
+            if scores.size < 8:
+                break
+            stored[int(key)] = scores
+        if len(stored) == len(contexts):
+            return stored, cfg
+
     prep = prepare_unlabeled_base(plmn, cfg.timezone)
     slots = local_slot_ids(prep["local_times"])
     a, b = prep["train_end"], prep["valid_end"]
@@ -316,10 +331,9 @@ def _evaluate_prediction(
         mask = finite & (ctx == int(cid))
         pred[mask] = raw[mask] > float(thr)
 
-    point = point_prf(y, pred)
-    event = event_f1(y, pred)
-    fa = false_alarms_per_day(y, pred, sample_minutes=sample_minutes)
-    delay = detection_delay(y, pred, sample_minutes=sample_minutes)
+    bundle = binary_metrics(y, pred, sample_minutes=sample_minutes)
+    point, event = bundle["point"], bundle["event"]
+    operational = bundle["operational"]
 
     vals = np.asarray(list(thresholds.values()), dtype=np.float64)
     return {
@@ -335,10 +349,10 @@ def _evaluate_prediction(
         "tp": point.get("tp"),
         "fp": point.get("fp"),
         "fn": point.get("fn"),
-        "false_alarms_per_day": fa.get("false_alarms_per_day"),
-        "n_false_alarm_events": fa.get("n_false_alarm_events"),
-        "mean_detection_delay_min": delay.get("mean_detection_delay_min"),
-        "median_detection_delay_min": delay.get("median_detection_delay_min"),
+        "false_alarms_per_day": operational.get("false_alarms_per_day"),
+        "n_false_alarm_events": operational.get("n_false_alarm_events"),
+        "mean_detection_delay_min": operational.get("mean_detection_delay_min"),
+        "median_detection_delay_min": operational.get("median_detection_delay_min"),
         "n_pred_points": int(pred.sum()),
         "threshold_min": float(np.min(vals)),
         "threshold_median": float(np.median(vals)),
@@ -349,7 +363,7 @@ def _evaluate_prediction(
 def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     pred_path = PRED_DIR / f"{plmn}_cluster_ae_valid.json"
     ckpt_path = MODEL_DIR / plmn / "cluster_ae.pt"
-    label_path = LABEL_DIR / f"{plmn}_labels.json"
+    gt_path = label_path(plmn)
 
     if not pred_path.exists():
         raise FileNotFoundError(pred_path)
@@ -357,8 +371,8 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         raise FileNotFoundError(
             f"{ckpt_path} (ClusterAE 체크포인트가 필요합니다. 없으면 로컬에서 다시 실행하세요)"
         )
-    if not label_path.exists():
-        raise FileNotFoundError(label_path)
+    if not gt_path.exists():
+        raise FileNotFoundError(gt_path)
 
     pred_doc = read_json(pred_path)
     ss = pred_doc.get("score_series") or {}

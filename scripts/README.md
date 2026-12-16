@@ -6,11 +6,13 @@
 |---|---|
 | `build_ib_cache.py` | PAPER_PLMNS 10개 사업자의 캐시 및 순위 생성 |
 | `smoke_test.py` | 핵심 모듈 import, 모델 forward, 데이터 로딩 및 의존성 검사 |
+| `test_common.py` | 합성 데이터 기반 공통 기능 회귀 검사 (torch/vus 불필요) |
 
 ```bash
 # 논문 대상 10개 사업자의 공통 캐시 생성 및 검증
 .venv/bin/python scripts/build_ib_cache.py
 .venv/bin/python scripts/smoke_test.py
+.venv/bin/python -m unittest scripts.test_common
 ```
 
 ## VUS 재평가
@@ -78,4 +80,4 @@ Precision, Recall, FA/day 비교표가 표시됩니다.
 .venv/bin/python scripts/run_all_models.py
 ```
 
-`core/features.py`의 `PAPER_PLMNS`를 직접 사용하여 HourAE, ClusterAE, TimeAE, RoCA를 각각 학습하고 VUS 및 ClusterAE 임계치 평가를 실행한다. 한 사업자만 확인할 때는 `--plmn P0480`을 추가한다. TEST는 기본 실험에서 보류한다.
+`core/features.py`의 `PAPER_PLMNS`를 직접 사용하여 HourAE, ClusterAE, TimeAE, RoCA, DualAE를 각각 학습하고 VUS 및 ClusterAE 임계치 평가를 실행한다. 한 사업자만 확인할 때는 `--plmn P0480`을 추가한다. TEST는 기본 실험에서 보류한다. 자체 모델의 방금 계산한 VUS는 입력 및 window가 동일한 때만 재사용한다. RoCA는 별도 학습·export 및 재평가 흐름을 유지한다. ClusterAE 임계치 비교는 동일 raw signature의 새 checkpoint에 저장된 clean TRAIN score를 이용한다.

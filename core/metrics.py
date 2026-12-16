@@ -12,6 +12,7 @@ Point-Adjusted F1과 Accuracy는 이상구간을 과도하게 유리하게 평�
 from __future__ import annotations
 
 from typing import Any
+from hashlib import sha256
 
 import numpy as np
 from sklearn.metrics import average_precision_score
@@ -19,25 +20,10 @@ from sklearn.metrics import average_precision_score
 from core.features import SAMPLE_MINUTES
 
 
-def _segments(mask: np.ndarray) -> list[tuple[int, int]]:
-    """연속된 True 구간을 (시작 인덱스, 끝 인덱스) 형태로 추출한다. 끝 인덱스도 구간에 포함된다."""
-    m = np.asarray(mask, dtype=bool).reshape(-1)
-    segs: list[tuple[int, int]] = []
-    i = 0
-    n = len(m)
-    while i < n:
-        if not m[i]:
-            i += 1
-            continue
-        j = i + 1
-        while j < n and m[j]:
-            j += 1
-        segs.append((i, j - 1))
-        i = j
-    return segs
+from core.predictions import segments
 
 
-def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
+def point_prf(y_true: np.ndarray, y_pred: np.ndarray, *, epsilon: float = 0.0) -> dict[str, float | int]:
     y_true = np.asarray(y_true, dtype=bool).reshape(-1)
     y_pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     n = min(len(y_true), len(y_pred))
@@ -46,9 +32,9 @@ def point_prf(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
     fp = int((~y_true & y_pred).sum())
     fn = int((y_true & ~y_pred).sum())
     tn = int((~y_true & ~y_pred).sum())
-    prec = tp / (tp + fp) if (tp + fp) else 0.0
-    rec = tp / (tp + fn) if (tp + fn) else 0.0
-    f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+    prec = tp / (tp + fp + epsilon) if (tp + fp) else 0.0
+    rec = tp / (tp + fn + epsilon) if (tp + fn) else 0.0
+    f1 = 2 * prec * rec / (prec + rec + epsilon) if (prec + rec) else 0.0
     return {
         "precision": float(prec),
         "recall": float(rec),
@@ -66,8 +52,10 @@ def event_f1(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float | int]:
     GT 이상구간과 예측구간이 한 점이라도 겹치면 해당 event를 탐지한 것으로 본다.
     Point-adjustment처럼 GT 전체 구간을 자동으로 예측으로 채우지는 않는다.
     """
-    gt = _segments(y_true)
-    pr = _segments(y_pred)
+    return _event_metrics(segments(y_true), segments(y_pred))
+
+
+def _event_metrics(gt, pr):
     if not gt and not pr:
         return {
             "precision": 1.0,
@@ -107,13 +95,12 @@ def false_alarms_per_day(
     sample_minutes: float = SAMPLE_MINUTES,
 ) -> dict[str, float | int]:
     """GT 이상구간과 전혀 겹치지 않는 예측 event 수를 관측 일수로 나누어 FA/day를 계산한다."""
-    gt = _segments(y_true)
-    pr = _segments(y_pred)
-    fa = 0
-    for b0, b1 in pr:
-        if not any(not (a1 < b0 or a0 > b1) for a0, a1 in gt):
-            fa += 1
-    n = len(np.asarray(y_true).reshape(-1))
+    event = event_f1(y_true, y_pred)
+    return _false_alarm_metrics(len(np.asarray(y_true).reshape(-1)), event, sample_minutes)
+
+
+def _false_alarm_metrics(n, event, sample_minutes):
+    fa = event["n_pred_events"] - event["n_hit_pred"]
     days = max(n * sample_minutes / (60.0 * 24.0), 1e-12)
     return {
         "n_false_alarm_events": int(fa),
@@ -133,7 +120,10 @@ def detection_delay(
     끝까지 탐지되지 않은 event는 평균 지연시간 계산에서는 제외하고,
     놓친 event 수는 n_missed로 따로 기록한다.
     """
-    gt = _segments(y_true)
+    return _delay_metrics(segments(y_true), y_pred, sample_minutes)
+
+
+def _delay_metrics(gt, y_pred, sample_minutes):
     pred = np.asarray(y_pred, dtype=bool).reshape(-1)
     delays: list[float] = []
     missed = 0
@@ -156,6 +146,20 @@ def detection_delay(
     }
 
 
+def binary_metrics(y_true, y_pred, *, sample_minutes: float = SAMPLE_MINUTES):
+    """Point/Event/운영 지표를 함께 계산하며 GT와 예측 구간을 재사용한다."""
+    gt, pr = segments(y_true), segments(y_pred)
+    event = _event_metrics(gt, pr)
+    return {
+        "point": point_prf(y_true, y_pred),
+        "event": event,
+        "operational": {
+            **_false_alarm_metrics(len(np.asarray(y_true).reshape(-1)), event, sample_minutes),
+            **_delay_metrics(gt, y_pred, sample_minutes),
+        },
+    }
+
+
 def pr_auc(y_true: np.ndarray, score_high_is_anomaly: np.ndarray) -> float | None:
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     s = np.asarray(score_high_is_anomaly, dtype=np.float64).reshape(-1)
@@ -173,7 +177,7 @@ def _median_event_length(y_true: np.ndarray) -> int:
     VUS tolerance window를 모델의 입력 window와 연결하지 않고,
     전문가가 표시한 실제 anomaly 길이를 기준으로 정하기 위해 사용한다.
     """
-    lengths = [b - a + 1 for a, b in _segments(np.asarray(y_true, dtype=bool))]
+    lengths = [b - a + 1 for a, b in segments(np.asarray(y_true, dtype=bool))]
     if not lengths:
         return 1
     return max(int(round(float(np.median(lengths)))), 1)
@@ -236,7 +240,7 @@ def event_score_diagnostics(
         return float(np.searchsorted(finite_all, v, side="right") / finite_all.size)
 
     rows: list[dict[str, float | int | bool | None]] = []
-    for event_id, (a, b) in enumerate(_segments(y), start=1):
+    for event_id, (a, b) in enumerate(segments(y), start=1):
         ss = s[a : b + 1]
         finite = ss[np.isfinite(ss)]
         if finite.size:
@@ -338,6 +342,16 @@ def _f(v: Any) -> float | None:
     return x if x == x else None
 
 
+def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
+    """GT/score의 동일성을 확인하여 재평가에서 오래된 metric 재사용을 방지한다."""
+    y = np.asarray(y_true, dtype=bool).reshape(-1)
+    s = np.asarray(scores, dtype=np.float64).reshape(-1)
+    digest = sha256()
+    digest.update(y.tobytes())
+    digest.update(s.tobytes())
+    return digest.hexdigest()
+
+
 def evaluate_valid(
     y_true: np.ndarray,
     scores_high_is_anomaly: np.ndarray,
@@ -366,10 +380,7 @@ def evaluate_valid(
     else:
         y_e, pred_e, s_e = y, pred, scores
 
-    point = point_prf(y_e, pred_e)
-    event = event_f1(y_e, pred_e)
-    fa = false_alarms_per_day(y_e, pred_e, sample_minutes=sample_minutes)
-    delay = detection_delay(y_e, pred_e, sample_minutes=sample_minutes)
+    binary = binary_metrics(y_e, pred_e, sample_minutes=sample_minutes)
     vus = vus_pr(y_e, s_e, sliding_window=vus_window)
     ap = pr_auc(y_e, s_e)
     score_diag = score_distribution(s_e, threshold)
@@ -377,18 +388,14 @@ def evaluate_valid(
 
     return {
         "primary": {"vus_pr": vus.get("vus_pr")},
-        "event": event,
-        "point": point,
+        **binary,
         "pr_auc": ap if ap is not None else vus.get("auc_pr"),
         "vus": vus,
         "vus_window": vus.get("vus_window"),
         "score_distribution": score_diag,
         "event_score_diagnostics": event_diag,
-        "operational": {
-            **fa,
-            **delay,
-        },
         "threshold": float(threshold),
+        "evaluation_input_signature": evaluation_input_signature(y, scores),
         "n_eval": int(len(y_e)),
         "n_pred_points": int(pred_e.sum()),
         "excluded_from_primary": ["point_adjusted_f1", "accuracy"],
