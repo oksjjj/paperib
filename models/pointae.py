@@ -171,6 +171,9 @@ def quantile_for_contamination(
     #   0.0 = 하한(분위수 최소), 1.0 = 상한(분위수 최대).
     #   contamination_pct가 0 미만/100 초과여도 quantile 인자가 범위를 벗어나지 않게 한다.
     q = float(np.clip(q, 0.0, 1.0))
+    # np.quantile(scores, q): scores를 작은→큰 순으로 볼 때 하위 q*100% 지점의 값.
+    #   예: contamination_pct=5 → q=0.95 → 상위 5%가 시작되는 점수(=경계 임계값).
+    #   이 값보다 큰 score를 "제거할 후보"로 본다.
     return float(np.quantile(scores, q))
 
 
