@@ -382,7 +382,17 @@ def evaluate_valid(
     pred = np.zeros(n, dtype=bool)
     pred[ok] = scores[ok] > float(threshold)
 
-    # window 기반 모델의 warm-up 구간을 제외하기 위해 첫 유효 score부터 metric을 맞춰 계산한다.
+    # 첫 유효(유한) score부터 잘라 평가한다.
+    # window 모델(예: RoCA)은 window가 채워지기 전 warm-up을 NaN으로 두는 경우가 많다.
+    #   → 그 구간은 isfinite=False 이므로 여기서 앞부분을 잘라 낸다.
+    # HourAE처럼 시점마다 바로 점수를 내는 모델은 warm-up NaN이 없을 수 있다.
+    #   → ok가 거의 전부 True라 first≈0 이고, 사실상 전체 구간을 평가한다.
+    #
+    # ok.any(): 유한한 score가 하나라도 있으면 True.
+    # np.flatnonzero(ok): True인 위치의 1차원 인덱스 배열.
+    #   np.nonzero와 같고, 1차원에서는 결과가 인덱스 배열 하나다.
+    #   예: ok=[False, False, True, True] → flatnonzero → [2, 3]
+    # [0]으로 그중 첫 유효 시점(예: 2)만 고른 뒤 y/pred/scores를 같은 구간으로 자른다.
     if ok.any():
         first = int(np.flatnonzero(ok)[0])
         y_e, pred_e, s_e = y[first:], pred[first:], scores[first:]
