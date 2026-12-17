@@ -59,6 +59,11 @@ class ClusterAEConfig(AEConfig):
 
 def add_ae_arguments(parser: argparse.ArgumentParser) -> None:
     """자체 AE 모델의 공통 CLI 기본값은 AEConfig 한 곳에서 관리한다."""
+    # HourAE/ClusterAE/TimeAE 등이 --timezone, --lr 같은 공통 옵션을
+    # 각자 반복해 적지 않도록, AEConfig 필드를 CLI 인자로 자동 등록한다.
+    # fields(AEConfig): dataclass 필드 목록 (timezone, stage1_remove_pct, ...).
+    # getattr(defaults, name): 그 필드의 기본값.
+    # 결과 예: parser.add_argument("--lr", type=float, default=1e-3)
     defaults = AEConfig()
     for field in fields(AEConfig):
         value = getattr(defaults, field.name)
