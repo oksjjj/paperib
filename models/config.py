@@ -48,8 +48,12 @@ class ClusterAEConfig(AEConfig):
     k: int = 0
     k_min: int = 2
     k_max: int = 24
-    # 연속 구간 최소 길이: 3 slot이면 15분이다. MAD는 시간대별 산포 정보의 포함 여부이다.
+    # 연속 context의 최소 길이: 3 slot이면 15분이다.
     min_segment_slots: int = 3
+    # MAD(Median Absolute Deviation, 중앙값 절대편차)는 각 값과 중앙값의 차이의 절댓값을 구한 뒤
+    # 그 중앙값을 계산한 것으로, 시간대별 데이터의 변동성을 나타낸다.
+    # True이면 각 slot의 feature별 중앙값과 MAD를 모두 profile에 포함하고,
+    # False이면 중앙값만 사용하여 context를 분할한다.
     profile_use_mad: bool = True
 
 
