@@ -66,4 +66,13 @@ def time_features(local_times: pd.Series) -> np.ndarray:
 
 def fit_robust_scaler(x: np.ndarray) -> RobustScaler:
     """자체 모델의 feature별 median/IQR 스케일러를 TRAIN 배열에 fit한다."""
-    return RobustScaler(with_centering=True, with_scaling=True, quantile_range=(25.0, 75.0)).fit(x)
+    # with_centering=True: 각 feature에서 중앙값(median)을 빼 중심을 0 근처로 맞춘다.
+    # with_scaling=True: 아래 quantile_range로 구한 스케일(IQR)로 나눠 분산 크기를 맞춘다.
+    # quantile_range=(25, 75): 25%~75% 구간(IQR)을 스케일로 쓴다.
+    #   평균/표준편차보다 이상치에 덜 민감하다.
+    # .fit(x): TRAIN 배열 x에서 feature별 median/IQR을 추정해 스케일러에 저장한다.
+    return RobustScaler(
+        with_centering=True,
+        with_scaling=True,
+        quantile_range=(25.0, 75.0),
+    ).fit(x)
