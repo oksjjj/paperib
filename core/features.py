@@ -51,7 +51,8 @@ def metric_columns(df: pd.DataFrame) -> list[str]:
 
 
 def local_slot_ids(local_times: pd.Series) -> np.ndarray:
-    """로컬 시각을 5분 단위 slot 번호(0~287)로 변환한다."""
+    """로컬 시각 Series의 각 행을 5분 단위 slot 번호(0~287)로 변환한다."""
+    # local_times: 시각 하나가 아니라 timezone이 반영된 Timestamp들의 Series.
     hour = local_times.dt.hour.to_numpy(dtype=np.int16)
     minute = local_times.dt.minute.to_numpy(dtype=np.int16)
     return (hour * SLOTS_PER_HOUR + minute // int(SAMPLE_MINUTES)).astype(np.int16)
