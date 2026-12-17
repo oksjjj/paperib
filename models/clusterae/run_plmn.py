@@ -612,6 +612,7 @@ def main() -> None:
     p.add_argument("--k_min", type=int, default=defaults.k_min)
     p.add_argument("--k_max", type=int, default=defaults.k_max)
     p.add_argument("--min_segment_slots", type=int, default=defaults.min_segment_slots)
+    # action="store_true": 옵션을 안 주면 False, 주면 True (별도 값을 받지 않는 on/off 스위치).
     p.add_argument(
         "--median_only_profile",
         action="store_true",
