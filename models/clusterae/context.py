@@ -78,7 +78,16 @@ def build_train_slot_profiles(
             continue
 
         missing_slots.append(int(slot))
-        # 23:55와 00:00도 인접하다고 판단하도록 원형 거리 min(|a-b|,288-|a-b|)를 사용한다.
+        # TRAIN에 이 slot이 없으면, 관측된 slot 중 원형 거리가 가장 가까운 것의 profile을 복사한다.
+        # 원형 거리: min(|a-b|, 288-|a-b|)  (자정 경계도 이웃으로 취급)
+        #
+        # observed_slots와 circular는 같은 길이·같은 순서의 짝이다.
+        #   예: 빈 slot=0, observed_slots=[2, 10, 287]
+        #   |2-0|,|10-0|,|287-0| → [2, 10, 287]
+        #   288-|·|            → [286, 278, 1]
+        #   circular=minimum   → [2, 10, 1]   ← 관측 slot별 원형 거리
+        # np.argmin(circular) → 2  (거리 1이 가장 작음 = 배열의 2번 위치)
+        # observed_slots[2]   → 287  (= nearest_slot, 실제 slot 번호)
         circular = np.minimum(
             np.abs(observed_slots - slot),
             SLOTS_PER_DAY - np.abs(observed_slots - slot),
@@ -87,7 +96,18 @@ def build_train_slot_profiles(
         profiles.append(observed_profiles[nearest_slot].copy())
         counts.append(0)
 
-    # (288,F 또는 2F)로 쌓은 profile의 열별 scale을 다시 조정하여 SSE와 silhouette에 사용한다.
+    # profiles: slot마다 길이 F(또는 2F)인 1차원 profile 288개.
+    # np.vstack: 그걸 행으로 쌓아 (288, F 또는 2F) 행렬로 만든다.
+    #   행=slot(0~287), 열=profile 차원(median[, MAD]).
+    #
+    # 스케일을 두 번 하는 이유 (대상이 다른 행렬이다):
+    #   1) 앞의 input_scaler: raw TRAIN (n_train, F)의 counter 열 크기 맞춤
+    #      → 같은 slot의 여러 날짜 값을 median/MAD로 요약하기 전 단계
+    #   2) 여기 profile_scaler: 요약 결과인 (288, F 또는 2F) 행렬의 열 크기 맞춤
+    #      → slot 간 SSE/silhouette 거리를 위한 단계
+    # median만 써도, slot 요약 후 열별 분포 스케일이 다시 달라질 수 있다.
+    # MAD를 붙이면 앞 F열(중앙값)과 뒤 F열(변동성)의 크기·의미가 더 달라지므로
+    # 거리 계산 전에 profile 행렬을 한 번 더 열별로 맞춘다.
     profile_matrix = np.vstack(profiles)
     profile_scaler = fit_robust_scaler(profile_matrix)
     profile_matrix_scaled = profile_scaler.transform(profile_matrix)
