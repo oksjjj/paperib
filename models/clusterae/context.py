@@ -51,7 +51,10 @@ def build_train_slot_profiles(
 
     # 같은 시각(예: 매일 09:00)에 기록된 TRAIN 행들을 묶는다. 날짜 순서를 학습하는 과정은 아니다.
     for slot in observed_slots:
-        # block: (해당 slot에서 관측된 날짜 수, F). median profile은 (F,), MAD 포함 시 (2F,)이다.
+        # train_slots == slot: 해당 slot이면 True, 아니면 False인 1차원 bool 마스크.
+        # train_scaled[마스크]: True인 행만 모은 2차원 배열.
+        #   → block shape = (그 slot에서 관측된 날짜/행 수, F)
+        # median profile은 (F,), MAD까지 붙이면 (2F,)이다.
         block = train_scaled[train_slots == slot]
         med = np.median(block, axis=0)
         if use_mad:
