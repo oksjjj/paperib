@@ -165,8 +165,6 @@ def write_roca_prediction(
             "median_detection_delay_min": op.get("median_detection_delay_min"),
             "n_detected_events": op.get("n_detected"),
             "n_missed_events": op.get("n_missed"),
-            "excluded_from_primary": eval_bundle["excluded_from_primary"],
-            "auroc_policy": eval_bundle["auroc_policy"],
             **(metrics_extra or {}),
         },
         "paper_metrics": {

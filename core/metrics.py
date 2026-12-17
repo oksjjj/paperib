@@ -518,6 +518,4 @@ def evaluate_valid(
         "evaluation_input_signature": evaluation_input_signature(y, scores),
         "n_eval": int(len(y_e)),
         "n_pred_points": int(pred_e.sum()),
-        "excluded_from_primary": ["point_adjusted_f1", "accuracy"],
-        "auroc_policy": "auxiliary_only",
     }
