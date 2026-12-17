@@ -42,9 +42,8 @@ from models.pointae import build_point_autoencoder_from_state, reconstruction_ms
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 
 from core.features import SAMPLE_MINUTES, PAPER_PLMNS, SLOTS_PER_DAY, local_slot_ids
-from models.config import MIN_SCORE_STD
+from models.config import ClusterAEConfig, MIN_SCORE_STD
 from models.clusterae.context import context_ids_from_slots, slot_label
-from models.clusterae.config import ClusterAEConfig
 
 # 점수 분포를 추정할 때 사용하는 기존 경험적 최소 샘플 수.
 MIN_THRESHOLD_TRAIN_SCORES = 8

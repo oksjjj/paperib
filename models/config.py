@@ -1,4 +1,4 @@
-"""HourAE, ClusterAE, TimeAE, DualAE가 공유하는 AE 실험 설정."""
+"""자체 구현 AE 모델의 공통 설정 및 ClusterAE 전용 설정."""
 
 from __future__ import annotations
 
@@ -37,6 +37,17 @@ class AEConfig:
     weight_decay: float = 1e-5
     # 재현성을 위한 난수 초기값.
     seed: int = 2
+
+
+@dataclass
+class ClusterAEConfig(AEConfig):
+    # k=0이면 TRAIN silhouette로 context 수를 선택하고 양수면 고정한다.
+    k: int = 0
+    k_min: int = 2
+    k_max: int = 24
+    # 연속 구간 최소 길이: 3 slot이면 15분이다. MAD는 시간대별 산포 정보의 포함 여부이다.
+    min_segment_slots: int = 3
+    profile_use_mad: bool = True
 
 
 def add_ae_arguments(parser: argparse.ArgumentParser) -> None:

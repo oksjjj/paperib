@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import json
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ import pandas as pd
 from core import cache, data, labels, metrics, predictions
 from core.features import SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
 from models.clusterae.context import slot_label
-from models.config import AEConfig, add_ae_arguments, ae_config_values
+from models.config import AEConfig, ClusterAEConfig, add_ae_arguments, ae_config_values
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
 
 
@@ -390,6 +391,16 @@ class CommonRegression(unittest.TestCase):
         result = threshold_metrics.evaluate_context_thresholds(y, raw, ctx, {0: 2., 1: 1.5},
                                                              sample_minutes=5.)
         self.assertEqual({key: result[key] for key in expected}, expected)
+
+    def test_cluster_config(self):
+        cfg = ClusterAEConfig(k=4, k_min=2, k_max=24, min_segment_slots=3,
+                              profile_use_mad=False, stage1_epochs=7)
+        self.assertIsInstance(cfg, AEConfig)
+        self.assertEqual(ClusterAEConfig(**asdict(cfg)), cfg)
+        self.assertEqual(AEConfig(**ae_config_values(cfg)).stage1_epochs, 7)
+        self.assertNotIn("k", asdict(AEConfig()))
+        self.assertEqual(ClusterAEConfig().k, 0)
+        self.assertTrue(ClusterAEConfig().profile_use_mad)
 
     def test_cli_defaults(self):
         parser = argparse.ArgumentParser()
