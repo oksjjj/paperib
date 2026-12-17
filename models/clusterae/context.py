@@ -229,6 +229,7 @@ def fit_context_segmentation(
     cfg: Any,
 ) -> dict[str, Any]:
     """TRAIN slot profile만 사용해 K개의 연속 temporal context를 찾는다."""
+    # x shape: (288, F) 또는 MAD 사용 시 (288, 2F). 행=slot, 열=스케일된 profile 차원.
     x = np.asarray(slot_info["profiles_scaled"], dtype=np.float64)
     n_slots = len(x)
 
