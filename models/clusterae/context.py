@@ -35,7 +35,9 @@ def build_train_slot_profiles(
     TRAIN에 특정 slot이 하나도 없으면 validation/test를 참고하지 않고,
     시계방향 거리상 가장 가까운 TRAIN 관측 slot의 profile을 복사한다.
     """
-    # 첫 번째 scaling은 counter마다 다른 크기가 거리 계산에 과도하게 영향을 주지 않게 한다.
+    # counter = raw의 M### feature. 지표마다 숫자 단위·크기가 크게 다르다.
+    # 스케일 없이 거리를 재면 값이 큰 counter가 slot 간 유사도를 거의 독점한다.
+    # 그래서 clustering 전에 RobustScaler로 feature별 크기를 맞춘다.
     clustering_input_scaler = fit_robust_scaler(train_raw)
     train_scaled = clustering_input_scaler.transform(train_raw)
 
