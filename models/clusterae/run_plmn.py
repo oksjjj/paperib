@@ -57,7 +57,10 @@ from models.clusterae.context import (
     context_ids_from_slots,
     slot_label,
 )
-from models.config import AEConfig, ClusterAEConfig, add_ae_arguments, ae_config_values, validate_ae_arguments
+from models.config import (
+    AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT,
+    add_ae_arguments, ae_config_values, validate_ae_arguments,
+)
 
 def context_summary(
     artifacts: dict[int, DecontaminatedAEArtifacts],
@@ -632,12 +635,11 @@ def main() -> None:
     )
     args = p.parse_args()
 
-    if args.k < 0:
-        p.error("--k는 0(자동) 또는 2 이상이어야 합니다")
-    if args.k == 1:
-        p.error("--k=1은 전역 AE이며 context 분할이 아닙니다")
-    if args.k_min < 2:
-        p.error("--k_min은 2 이상이어야 합니다")
+    # k=0은 자동 선택이고, 하나의 context는 전역 AE이므로 분할이 아니다.
+    if args.k < 0 or 0 < args.k < MIN_CONTEXT_COUNT:
+        p.error(f"--k는 0(자동) 또는 {MIN_CONTEXT_COUNT} 이상이어야 합니다")
+    if args.k_min < MIN_CONTEXT_COUNT:
+        p.error(f"--k_min은 {MIN_CONTEXT_COUNT} 이상이어야 합니다")
     if args.k_max < args.k_min:
         p.error("--k_max는 k_min 이상이어야 합니다")
     if args.min_segment_slots < 1:

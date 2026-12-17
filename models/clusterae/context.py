@@ -13,6 +13,7 @@ import pandas as pd
 from sklearn.metrics import silhouette_score
 
 from core.features import SAMPLE_MINUTES, SLOTS_PER_HOUR, SLOTS_PER_DAY, fit_robust_scaler
+from models.config import MIN_CONTEXT_COUNT
 
 
 def slot_label(slot: int) -> str:
@@ -221,7 +222,7 @@ def fit_context_segmentation(
     if cfg.k > 0:
         candidate_ks = [int(cfg.k)]
     else:
-        lower = max(int(cfg.k_min), 2)
+        lower = max(int(cfg.k_min), MIN_CONTEXT_COUNT)
         upper = min(int(cfg.k_max), max_feasible_k, n_slots - 1)
         if lower > upper:
             raise RuntimeError(
@@ -240,7 +241,7 @@ def fit_context_segmentation(
     accepted: list[tuple[float, int, np.ndarray, list[int], float]] = []
 
     for k in candidate_ks:
-        if k < 2 or k > max_feasible_k:
+        if k < MIN_CONTEXT_COUNT or k > max_feasible_k:
             continue
 
         labels, boundaries, within_sse = optimal_contiguous_partition(

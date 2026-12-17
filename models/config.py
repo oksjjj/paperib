@@ -12,6 +12,8 @@ MIN_CLEAN_TRAIN_FRACTION = 0.5
 FINAL_AE_SEED_OFFSET = 1000
 # score 표준화·분포 추정에서 표준편차가 0에 가까워지는 것을 방지한다.
 MIN_SCORE_STD = 1e-12
+# context 분할과 silhouette 계산에 필요한 최소 context 개수.
+MIN_CONTEXT_COUNT = 2
 
 
 # @dataclass: 필드를 선언하면 __init__/비교 등을 자동 생성해 주는 데코레이터.
@@ -43,10 +45,11 @@ class AEConfig:
 class ClusterAEConfig(AEConfig):
     # k=0이면 사용자가 context 개수를 지정하지 않은 것으로 보고,
     # k_min~k_max 후보 중 TRAIN silhouette score가 가장 높은 K를 선택한다.
-    # k>=2이면 사용자가 지정한 K개로 context 개수를 고정한다.
+    # k가 MIN_CONTEXT_COUNT 이상이면 사용자가 지정한 K개로 context 개수를 고정한다.
     # 어느 경우든 각 context의 경계는 Dynamic Programming으로 결정한다.
     k: int = 0
-    k_min: int = 2
+    # 자동 탐색할 K의 하한. 사용자가 더 큰 값으로 설정할 수 있다.
+    k_min: int = MIN_CONTEXT_COUNT
     k_max: int = 24
     # 연속 context의 최소 길이: 3 slot이면 15분이다.
     min_segment_slots: int = 3

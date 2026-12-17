@@ -15,8 +15,8 @@ import pandas as pd
 
 from core import cache, data, labels, metrics, predictions
 from core.features import SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
-from models.clusterae.context import slot_label
-from models.config import AEConfig, ClusterAEConfig, add_ae_arguments, ae_config_values
+from models.clusterae.context import fit_context_segmentation, slot_label
+from models.config import AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT, add_ae_arguments, ae_config_values
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
 
 
@@ -400,7 +400,24 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(AEConfig(**ae_config_values(cfg)).stage1_epochs, 7)
         self.assertNotIn("k", asdict(AEConfig()))
         self.assertEqual(ClusterAEConfig().k, 0)
+        self.assertEqual(ClusterAEConfig().k_min, MIN_CONTEXT_COUNT)
         self.assertTrue(ClusterAEConfig().profile_use_mad)
+
+    def test_context_minimum_and_fixed_k(self):
+        # 두 개의 일정한 profile 구간이 있는 하루.
+        profiles = np.repeat([0., 1.], SLOTS_PER_DAY // 2).reshape(-1, 1)
+        slot_info = {"profiles_scaled": profiles}
+        cfg = ClusterAEConfig(k=0, k_min=MIN_CONTEXT_COUNT,
+                              k_max=MIN_CONTEXT_COUNT)
+        self.assertEqual(fit_context_segmentation(slot_info, cfg)["selected_k"], MIN_CONTEXT_COUNT)
+
+        # 자동 탐색 하한보다 작은 K라도 최소 context 개수 이상이면 직접 지정할 수 있다.
+        cfg = ClusterAEConfig(k=MIN_CONTEXT_COUNT, k_min=MIN_CONTEXT_COUNT + 1)
+        self.assertEqual(fit_context_segmentation(slot_info, cfg)["selected_k"], MIN_CONTEXT_COUNT)
+
+        cfg = ClusterAEConfig(k=MIN_CONTEXT_COUNT - 1)
+        with self.assertRaisesRegex(RuntimeError, "가능한 연속 K 분할이 없습니다"):
+            fit_context_segmentation(slot_info, cfg)
 
     def test_cli_defaults(self):
         parser = argparse.ArgumentParser()
