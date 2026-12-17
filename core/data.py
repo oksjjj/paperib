@@ -71,8 +71,9 @@ def load_plmn(
             return cached
 
     # --- 캐시 miss: raw CSV에서 해당 PLMN만 모아 재구성 ---
-    # Path.glob: 디렉터리에서 패턴(*.csv)에 맞는 파일 경로를 순회한다.
-    # sorted로 파일 처리 순서를 이름 기준 고정한다.
+    # signature 원소는 (파일명, 크기, mtime). name만 쓰고 나머지(_, _)는 무시한다.
+    # data_dir / name: Path의 / 연산으로 경로를 이어 붙인다 (나눗셈 아님).
+    #   예: Path(".../raw") / "masked_....csv" → Path(".../raw/masked_....csv")
     csv_files = [data_dir / name for name, _, _ in signature]
     if not csv_files:
         raise FileNotFoundError(f"raw CSV가 없습니다: {data_dir}")
