@@ -229,10 +229,16 @@ def optimal_contiguous_partition(
         j_max = n - (k - seg) * m
 
         for end in range(j_min, j_max + 1):
+            # dp[seg, end]를 채울 때, [0, end)를 seg개로 나눈다고 보면
+            #   앞 seg-1개 구간: [0, a)
+            #   마지막(seg번째) 구간: [a, end)
+            # 이므로 "마지막"은 하루 전체의 끝이 아니라, 지금 보고 있는 prefix [0, end) 안에서의 마지막이다.
+            # a(=starts) 후보 범위: 앞쪽도 각 ≥m, 마지막도 ≥m → a ∈ [(seg-1)*m, end-m].
             start_min = (seg - 1) * m
             start_max = end - m
             starts = np.arange(start_min, start_max + 1, dtype=int)
-            # 점화식: 마지막 구간 시작 a 후보마다 dp[seg-1,a]+cost[a,end]의 최소를 고른다.
+            # 점화식: a마다 (앞 seg-1개 최적비용) + (마지막 구간 SSE) = dp[seg-1,a] + cost[a,end]
+            # 그중 최소인 a가 이 (seg, end)의 최선.
             values = dp[seg - 1, starts] + cost[starts, end]
             best_pos = int(np.argmin(values))
             best_start = int(starts[best_pos])
