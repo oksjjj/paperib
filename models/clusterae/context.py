@@ -201,6 +201,8 @@ def optimal_contiguous_partition(
     n = cost.shape[0] - 1
     m = int(min_segment_slots)
 
+    # 각 context는 최소 m slot이므로 K개를 만들려면 최소 k*m slot이 필요하다.
+    # k*m > n 이면 하루 길이가 모자라 연속 분할이 불가능하다 (max_feasible_k = n//m 과 동일).
     if k < 1 or k * m > n:
         raise ValueError(
             f"K={k} 분할이 불가능합니다 (n_slots={n}, min_segment_slots={m})"
