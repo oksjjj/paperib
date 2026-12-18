@@ -162,10 +162,24 @@ def build_segment_cost_matrix(
         if ends.size == 0:
             continue
         sums = cum_sum[ends] - cum_sum[start]
+        # lengths: 각 끝점 end에 대해 구간 [start, end)의 slot 개수 = end - start.
+        #   ends = [start+m, start+m+1, ..., n] 이므로
+        #   lengths = [m, m+1, ..., n-start]  (최소 길이 m부터 하루 끝까지)
+        #   예: start=10, m=3, n=288 → lengths = [3, 4, 5, ..., 278]
         lengths = (ends - start).astype(np.float64)
         # SSE(Sum of Squared Errors): 구간 안 profile들이 평균(중심)에서 얼마나 흩어졌는지.
         #   sum_i ||x_i - mean||² = sum(||x_i||²) - ||합||² / 길이
         # 값이 작을수록 그 구간을 한 context로 묶기 좋다. 끝점마다 벡터로 한꺼번에 계산한다.
+        # sums shape: (끝점 개수, D). sums*sums도 동일.
+        # np.sum(..., axis=1): 열(D, feature) 방향으로 더해 각 끝점의 ||합||² 스칼라를 만든다.
+        #   → 결과 shape (끝점 개수,) 예: [||합_e1||², ||합_e2||², ...]
+        # lengths도 (끝점 개수,)라서 원소별 나눗셈이 된다.
+        # shape (E = 끝점 개수):
+        #   cum_sq[ends]  → (E,)  ends로 여러 칸을 한 번에 고름
+        #   cum_sq[start] → 스칼라  (start는 int 하나)
+        #   (E,) - 스칼라     → 브로드캐스트로 (E,)  (각 끝점에서 같은 start 누적합을 뺌)
+        #   np.sum(...)/lengths → (E,)
+        #   최종 sse          → (E,)  끝점마다 SSE 하나
         sse = (
             cum_sq[ends]
             - cum_sq[start]
