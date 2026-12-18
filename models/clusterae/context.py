@@ -221,8 +221,10 @@ def optimal_contiguous_partition(
     # 기저 조건: slot 0개 + 구간 0개 → 비용 0. 그 외 (0개 slot에 구간>0 등)는 inf로 둔다.
     dp[0, 0] = 0.0
 
+    # seg = g: 지금부터 "정확히 seg개 context"로 나눈 상태를 채운다 (1..k).
     for seg in range(1, k + 1):
-        # 남은 구간에도 최소 m개의 slot을 남겨야 하므로 가능한 end만 탐색한다.
+        # 이 seg개로 [0, end)를 덮으려면 end는 최소 seg*m.
+        # 뒤에 아직 (k-seg)개 구간이 남으므로, 끝에 최소 (k-seg)*m slot을 남겨 end ≤ n-(k-seg)*m.
         j_min = seg * m
         j_max = n - (k - seg) * m
 
