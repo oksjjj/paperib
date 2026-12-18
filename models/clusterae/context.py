@@ -132,10 +132,21 @@ def build_segment_cost_matrix(
     """모든 연속 시간구간 [start, end)에 대해 구간 내부 SSE cost를 계산한다."""
     n, _d = x.shape
     m = int(min_segment_slots)
-    # cost[a,b]는 구간 [a,b)의 중심으로부터의 제곱거리 합. 최소 길이 미만은 무한대로 유지한다.
+    # cost는 (n+1)×(n+1) 표. 인덱스는 slot 번호가 아니라 "경계 위치" 0..n 이다.
+    #   예: n=288이면 경계 0,1,...,288 → 구간 [a,b)는 slot a,a+1,...,b-1.
+    # cost[a,b] = 그 구간 profile들의 평균(중심)으로부터의 제곱거리 합(SSE).
+    #   값이 작을수록 그 구간을 한 context로 묶기 좋다.
+    # 처음엔 전부 inf로 두고, 아래에서 길이 >= m 인 (a,b)만 유한 SSE로 채운다.
+    #   길이 < m 이거나 a>=b 인 칸은 inf로 남아 "쓸 수 없는 구간"이 된다.
     cost = np.full((n + 1, n + 1), np.inf, dtype=np.float64)
 
-    # prefix sum을 준비하면 모든 구간에 대해 매번 평균/제곱오차를 다시 계산하지 않아도 된다.
+    # 구간 SSE를 빠르게 쓰기 위한 누적합(prefix). 매번 slot을 다시 더하지 않는다.
+    # cum_sum[i]: 처음 i개 slot profile의 벡터 합. shape (n+1, F또는2F).
+    #   앞에 0행을 붙여 cum_sum[0]=0, cum_sum[1]=x[0], ...
+    #   구간 [a,b) 합 = cum_sum[b] - cum_sum[a]
+    # cum_sq[i]: 처음 i개 slot의 ||x||² 합. shape (n+1,).
+    #   구간 [a,b) 의 sum(||x||²) = cum_sq[b] - cum_sq[a]
+    # 아래 SSE = sum(||x||²) - ||합||² / 길이 에 이 두 값을 그대로 쓴다.
     cum_sum = np.vstack(
         [np.zeros((1, x.shape[1]), dtype=np.float64), np.cumsum(x, axis=0)]
     )
@@ -240,6 +251,9 @@ def fit_context_segmentation(
     if m < 1:
         raise RuntimeError("min_segment_slots는 1 이상이어야 합니다")
 
+    # 각 context는 최소 m개 slot이어야 하므로, K의 이론상 최댓값은 floor(288/m).
+    #   예: m=3이면 288//3=96 → context를 96개보다 많이 둘 수 없다.
+    # // 는 정수 나눗셈(내림).
     max_feasible_k = n_slots // m
 
     # K가 명시되면 한 후보만 평가하고, 아니면 허용 범위 내 여러 K를 평가한다.
@@ -255,7 +269,11 @@ def fit_context_segmentation(
             )
         candidate_ks = list(range(lower, upper + 1))
 
-    # K에 무관한 구간 비용표는 한 번만 만들고 모든 후보에서 재사용한다.
+    # cost[a,b] = slot 구간 [a,b)를 "한 context"로 묶을 때의 SSE(내부 흩어짐).
+    #   짧아서 허용되지 않는 구간(길이 < m)은 inf.
+    # 이 표는 "구간 하나"의 비용만 담으므로 K(몇 개로 나눌지)와 무관하다.
+    # 아래에서 K=2,3,...마다 DP로 최적 경계를 찾을 때 같은 cost를 반복 사용한다.
+    # (K마다 cost를 다시 만들 필요가 없다.)
     cost = build_segment_cost_matrix(
         x,
         min_segment_slots=m,
