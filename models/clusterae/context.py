@@ -230,10 +230,16 @@ def optimal_contiguous_partition(
     # seg=1..K, end를 가능한 범위에서 모두 채우면, 마지막에 dp[K, n]이
     # "전체 + K구간" 최적 비용이 된다. (전형적인 구간 분할 DP / 최적 부분구조)
     #
+    # 루프 안의 end는 매 칸마다 바뀐다. 하루 전체의 끝 n에 고정된 게 아니다.
+    # 다만 seg=K일 때만 j_max=n 이 되어 end가 n까지 가고, 그때 dp[K, n]이 채워진다.
+    # (seg < K이면 뒤에 남은 구간 자리 때문에 j_max < n → end가 n에 못 미침.)
+    #
     # seg: 지금부터 "정확히 seg개 context"로 나눈 상태를 채운다 (1..k).
     for seg in range(1, k + 1):
         # 이 seg개로 [0, end)를 덮으려면 end는 최소 seg*m.
         # 뒤에 아직 (k-seg)개 구간이 남으므로, 끝에 최소 (k-seg)*m slot을 남겨 end ≤ n-(k-seg)*m.
+        #   seg=K → (k-seg)=0 → j_max=n  → end가 n까지 (하루 전체 칸을 채움)
+        #   seg=1, K=4, m=6, n=288 → j_max=288-18=270 등 (아직 뒤에 3구간 자리 확보)
         j_min = seg * m
         j_max = n - (k - seg) * m
 
@@ -242,6 +248,7 @@ def optimal_contiguous_partition(
             #   앞 seg-1개 구간: [0, a)
             #   마지막(seg번째) 구간: [a, end)
             # 이므로 "마지막"은 하루 전체의 끝이 아니라, 지금 보고 있는 prefix [0, end) 안에서의 마지막이다.
+            # end==n 이고 seg==K일 때만 이 "마지막"이 하루 전체의 마지막 구간이 된다.
             # a(=starts) 후보 범위: 앞쪽도 각 ≥m, 마지막도 ≥m → a ∈ [(seg-1)*m, end-m].
             start_min = (seg - 1) * m
             start_max = end - m
@@ -262,13 +269,16 @@ def optimal_contiguous_partition(
                 dp[seg, end] = best_value
                 prev[seg, end] = best_start
 
-    # DP가 끝나면 dp[k, n]에 "하루 전체 → 정확히 K구간" 최적 비용이 있어야 한다.
+    # 루프가 끝난 뒤 우리가 실제로 쓰는 답은 오직 dp[k, n] (end=n, seg=K).
+    #   = 하루 전체 [0, n)를 정확히 K구간으로 나눈 최소 총 SSE.
     # 여전히 inf면, 허용되는 연속 분할 경로를 하나도 못 찾은 것이다
     #   (예: 최소 길이 제약 때문에 모든 후보가 막힘). 경계를 역추적할 수 없어 중단한다.
     if not np.isfinite(dp[k, n]):
         raise RuntimeError(f"K={k} 연속 분할을 구성하지 못했습니다")
 
-    # dp[K,288]에서 prev를 역추적하여 0과 288을 포함하는 K+1개 경계를 얻는다.
+    # 경계 복원도 end=n에서 시작한다 (하루의 오른쪽 끝).
+    # prev[seg, end] = 그 칸에서 고른 마지막 구간의 시작 a → 구간 [a, end).
+    # 그다음 end←a 로 한 칸 왼쪽으로 옮겨 seg-1개를 복원한다. 끝까지 가면 0..n 경계가 모인다.
     boundaries = [n]
     end = n
     for seg in range(k, 0, -1):
