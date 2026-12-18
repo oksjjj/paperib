@@ -141,12 +141,15 @@ def build_segment_cost_matrix(
     cost = np.full((n + 1, n + 1), np.inf, dtype=np.float64)
 
     # 구간 SSE를 빠르게 쓰기 위한 누적합(prefix). 매번 slot을 다시 더하지 않는다.
-    # cum_sum[i]: 처음 i개 slot profile의 벡터 합. shape (n+1, F또는2F).
-    #   앞에 0행을 붙여 cum_sum[0]=0, cum_sum[1]=x[0], ...
-    #   구간 [a,b) 합 = cum_sum[b] - cum_sum[a]
-    # cum_sq[i]: 처음 i개 slot의 ||x||² 합. shape (n+1,).
-    #   구간 [a,b) 의 sum(||x||²) = cum_sq[b] - cum_sq[a]
-    # 아래 SSE = sum(||x||²) - ||합||² / 길이 에 이 두 값을 그대로 쓴다.
+    # 앞에 0을 붙여 인덱스를 맞춘다: cum_sum[0]=0, cum_sum[1]=x[0], cum_sum[2]=x[0]+x[1], ...
+    #   즉 cum_sum[i] = x[0] + ... + x[i-1]  (처음 i개 행의 벡터 합)
+    #   따라서 cum_sum[b] - cum_sum[a] = x[a] + ... + x[b-1]  → 구간 [a,b) 합
+    # cum_sq도 같은 방식: cum_sq[i] = ||x[0]||² + ... + ||x[i-1]||²
+    #   cum_sq[b] - cum_sq[a] = 구간 [a,b) 의 sum(||x||²)
+    # shape 차이:
+    #   cum_sum: (n+1, D) — 각 slot이 D차원 벡터라 차원별 합을 유지 (D=F 또는 2F)
+    #   cum_sq:  (n+1,)   — slot마다 ||x||²는 스칼라 하나라 1차원 누적합
+    # 아래 SSE 계산에 이 두 값을 쓴다.
     cum_sum = np.vstack(
         [np.zeros((1, x.shape[1]), dtype=np.float64), np.cumsum(x, axis=0)]
     )
@@ -160,7 +163,9 @@ def build_segment_cost_matrix(
             continue
         sums = cum_sum[ends] - cum_sum[start]
         lengths = (ends - start).astype(np.float64)
-        # SSE = sum(||x_i||²) - ||sum(x_i)||² / 구간 길이. 각 가능한 끝점을 벡터 연산한다.
+        # SSE(Sum of Squared Errors): 구간 안 profile들이 평균(중심)에서 얼마나 흩어졌는지.
+        #   sum_i ||x_i - mean||² = sum(||x_i||²) - ||합||² / 길이
+        # 값이 작을수록 그 구간을 한 context로 묶기 좋다. 끝점마다 벡터로 한꺼번에 계산한다.
         sse = (
             cum_sq[ends]
             - cum_sq[start]
