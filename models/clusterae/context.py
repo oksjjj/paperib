@@ -209,19 +209,19 @@ def optimal_contiguous_partition(
         )
 
     # DP는 하루를 00:00부터 순서대로 채워 나간다 (왼쪽→오른쪽).
-    # 표 크기 (k+1, n+1). 행=구간 개수 g(0..k), 열=j(0..n).
+    # 표 크기 (k+1, n+1). 행=구간 개수 seg(0..k), 열=j(0..n).
     # j는 "하루 전체가 아니라, 시작부터 경계 j까지만 본 상태"를 뜻한다.
     #   즉 아직 slot j..n-1은 이 칸의 문제에 포함하지 않는다.
-    # dp[g, j]: slot [0, j) = 0..j-1 만으로 정확히 g개 context를 만들 때 최소 총 SSE.
+    # dp[seg, j]: slot [0, j) = 0..j-1 만으로 정확히 seg개 context를 만들 때 최소 총 SSE.
     #   예: dp[2, 100] = slot 0..99만 가지고 2구간으로 나눈 최적 비용
-    # prev[g, j]: 그 해에서 g번째(마지막) 구간의 시작 경계 a. 구간은 [a, j).
-    #   [0, a) 쪽 최적은 dp[g-1, a]에 이미 있다. 경계 복원 때 prev를 역추적한다.
+    # prev[seg, j]: 그 해에서 seg번째(마지막) 구간의 시작 경계 a. 구간은 [a, j).
+    #   [0, a) 쪽 최적은 dp[seg-1, a]에 이미 있다. 경계 복원 때 prev를 역추적한다.
     dp = np.full((k + 1, n + 1), np.inf, dtype=np.float64)
     prev = np.full((k + 1, n + 1), -1, dtype=np.int32)
     # 기저 조건: slot 0개 + 구간 0개 → 비용 0. 그 외 (0개 slot에 구간>0 등)는 inf로 둔다.
     dp[0, 0] = 0.0
 
-    # seg = g: 지금부터 "정확히 seg개 context"로 나눈 상태를 채운다 (1..k).
+    # seg: 지금부터 "정확히 seg개 context"로 나눈 상태를 채운다 (1..k).
     for seg in range(1, k + 1):
         # 이 seg개로 [0, end)를 덮으려면 end는 최소 seg*m.
         # 뒤에 아직 (k-seg)개 구간이 남으므로, 끝에 최소 (k-seg)*m slot을 남겨 end ≤ n-(k-seg)*m.
@@ -232,7 +232,7 @@ def optimal_contiguous_partition(
             start_min = (seg - 1) * m
             start_max = end - m
             starts = np.arange(start_min, start_max + 1, dtype=int)
-            # 점화식: 마지막 구간 시작 a 후보마다 dp[g-1,a]+cost[a,j]를 구해 최소값을 선택한다.
+            # 점화식: 마지막 구간 시작 a 후보마다 dp[seg-1,a]+cost[a,end]의 최소를 고른다.
             values = dp[seg - 1, starts] + cost[starts, end]
             best_pos = int(np.argmin(values))
             best_start = int(starts[best_pos])
