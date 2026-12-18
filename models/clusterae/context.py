@@ -221,6 +221,15 @@ def optimal_contiguous_partition(
     # 기저 조건: slot 0개 + 구간 0개 → 비용 0. 그 외 (0개 slot에 구간>0 등)는 inf로 둔다.
     dp[0, 0] = 0.0
 
+    # --- 왜 이 루프가 전역 최적(최소 총 SSE)을 보장하는가 ---
+    # 목표는 하루 [0,n)를 정확히 K개 연속 구간으로 나누되, 구간 SSE 합을 최소화하는 것이다.
+    # 최적 분할의 마지막 구간이 [a*, n)라면, 앞 [0,a*)도 반드시 (K-1)개 구간의 최적이어야 한다.
+    #   (앞이 최적이 아니면 앞만 더 싸게 바꿔 전체도 더 싸지므로 모순.)
+    # 그래서 작은 문제부터 쌓는다:
+    #   dp[seg, end] = min_a  dp[seg-1, a] + cost[a, end]
+    # seg=1..K, end를 가능한 범위에서 모두 채우면, 마지막에 dp[K, n]이
+    # "전체 + K구간" 최적 비용이 된다. (전형적인 구간 분할 DP / 최적 부분구조)
+    #
     # seg: 지금부터 "정확히 seg개 context"로 나눈 상태를 채운다 (1..k).
     for seg in range(1, k + 1):
         # 이 seg개로 [0, end)를 덮으려면 end는 최소 seg*m.
@@ -237,8 +246,13 @@ def optimal_contiguous_partition(
             start_min = (seg - 1) * m
             start_max = end - m
             starts = np.arange(start_min, start_max + 1, dtype=int)
-            # 점화식: a마다 (앞 seg-1개 최적비용) + (마지막 구간 SSE) = dp[seg-1,a] + cost[a,end]
-            # 그중 최소인 a가 이 (seg, end)의 최선.
+            # 후보 a(=starts)마다 총비용 = 앞쪽 최적 + 마지막 구간 비용.
+            #   values[i] = dp[seg-1, starts[i]] + cost[starts[i], end]
+            # values와 starts는 같은 길이·같은 순서의 짝이다.
+            #   예: starts=[6,7,8], values=[12.0, 10.5, 11.2]
+            # np.argmin(values) → values 안에서 최솟값의 위치(인덱스).
+            #   예: 1 → starts[1]=7 이 최선의 마지막 구간 시작 a.
+            # best_value는 그 때의 총 SSE → dp[seg, end]에 저장.
             values = dp[seg - 1, starts] + cost[starts, end]
             best_pos = int(np.argmin(values))
             best_start = int(starts[best_pos])
@@ -248,6 +262,9 @@ def optimal_contiguous_partition(
                 dp[seg, end] = best_value
                 prev[seg, end] = best_start
 
+    # DP가 끝나면 dp[k, n]에 "하루 전체 → 정확히 K구간" 최적 비용이 있어야 한다.
+    # 여전히 inf면, 허용되는 연속 분할 경로를 하나도 못 찾은 것이다
+    #   (예: 최소 길이 제약 때문에 모든 후보가 막힘). 경계를 역추적할 수 없어 중단한다.
     if not np.isfinite(dp[k, n]):
         raise RuntimeError(f"K={k} 연속 분할을 구성하지 못했습니다")
 
