@@ -208,11 +208,17 @@ def optimal_contiguous_partition(
             f"K={k} 분할이 불가능합니다 (n_slots={n}, min_segment_slots={m})"
         )
 
-    # dp[g,j]: 처음 j개 slot을 정확히 g개 연속 구간으로 나눌 때 최소 SSE.
+    # DP는 하루를 00:00부터 순서대로 채워 나간다 (왼쪽→오른쪽).
+    # 표 크기 (k+1, n+1). 행=구간 개수 g(0..k), 열=j(0..n).
+    # j는 "하루 전체가 아니라, 시작부터 경계 j까지만 본 상태"를 뜻한다.
+    #   즉 아직 slot j..n-1은 이 칸의 문제에 포함하지 않는다.
+    # dp[g, j]: slot [0, j) = 0..j-1 만으로 정확히 g개 context를 만들 때 최소 총 SSE.
+    #   예: dp[2, 100] = slot 0..99만 가지고 2구간으로 나눈 최적 비용
+    # prev[g, j]: 그 해에서 g번째(마지막) 구간의 시작 경계 a. 구간은 [a, j).
+    #   [0, a) 쪽 최적은 dp[g-1, a]에 이미 있다. 경계 복원 때 prev를 역추적한다.
     dp = np.full((k + 1, n + 1), np.inf, dtype=np.float64)
-    # prev[g,j]: 최적해의 마지막 구간 시작 위치. 최종 경계를 역추적하기 위한 표이다.
     prev = np.full((k + 1, n + 1), -1, dtype=np.int32)
-    # 0개의 slot을 0개 구간으로 분할한 비용은 0이며 나머지 상태는 아직 불가능하다.
+    # 기저 조건: slot 0개 + 구간 0개 → 비용 0. 그 외 (0개 slot에 구간>0 등)는 inf로 둔다.
     dp[0, 0] = 0.0
 
     for seg in range(1, k + 1):
