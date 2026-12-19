@@ -198,6 +198,23 @@ def print_context_map(
     segment_info: dict[str, Any],
     train_context_ids: np.ndarray,
 ) -> None:
+    """학습 직전에, TRAIN에서 고른 시간 분할 결과를 콘솔에 보여 준다.
+
+    segment_info: fit_context_segmentation이 돌려준 결과 dict.
+      selected_k          최종으로 고른 context 개수
+      selected_silhouette 그 K에서의 silhouette 점수
+      selected_within_sse 그 K에서의 구간 내부 SSE 합 (분할 비용)
+      candidate_scores    시도한 각 K의 점수 요약 리스트
+      segments            선택된 K일 때의 연속 구간 정보
+                          예: {"context_id": 1, "start": "06:00", "end": "14:55",
+                               "n_slots": 108}
+
+    train_context_ids: 길이 = TRAIN 샘플 수.
+      context_ids_from_slots가 각 TRAIN 행의 slot을 context ID로 바꾼 배열.
+      예: [0, 0, 1, 1, 2, ...]
+    """
+    # 최종 선택 한 줄.
+    # selected_k=3 silhouette=0.4123 within_sse=1234.5678
     k = int(segment_info["selected_k"])
     print(
         f"selected_k={k} "
@@ -206,6 +223,13 @@ def print_context_map(
         flush=True,
     )
 
+    # candidate_scores는 K 오름차순으로 정렬되어 있다 (context.py 반환부).
+    # 한 줄 예:  * K=03 sil=0.4123 SSE=1234.57 min_slots=24
+    # mark: 선택된 K 앞에 * 를 붙이고, 나머지는 공백. 표가 흔들리지 않게 폭을 맞춤.
+    # :02d  → K를 두 자리로 (3 → 03)
+    # :.4f  → silhouette 소수 4자리
+    # :.2f  → SSE 소수 2자리
+    # min_slots: 그 K 분할에서 가장 짧은 context의 slot 수 (길이 하한 확인용).
     print("K 후보 (TRAIN 연속 분할):", flush=True)
     for row in segment_info["candidate_scores"]:
         mark = "*" if row["k"] == k else " "
@@ -217,6 +241,12 @@ def print_context_map(
             flush=True,
         )
 
+    # 선택된 분할의 각 context를 시각 구간으로 보여 준다.
+    # 한 줄 예:   context=1 06:00 ~ 14:55 n_slots=108 train_points=2160
+    # n_slots     = 그 context가 차지하는 5분 slot 개수 (하루 시각 폭)
+    # train_points = TRAIN 샘플 중 그 context에 속한 행 수 (여러 날짜가 쌓인 개수)
+    #   train_context_ids == c  → 같은 길이의 True/False 마스크
+    #   np.sum(...)             → True 개수 = 해당 context의 TRAIN 행 수
     print("발견한 연속 context:", flush=True)
     for seg in segment_info["segments"]:
         c = int(seg["context_id"])
