@@ -23,6 +23,10 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+# dataclasses.asdict: 파이썬 표준 라이브러리.
+# @dataclass 객체의 필드 이름·값을 일반 dict로 복사한다.
+#   예: asdict(cfg) → {"timezone": "Asia/Seoul", "k": 0, "hidden_dim": 32, ...}
+# dataclass 객체는 torch.save/JSON에 그대로 넣기 불편해서, 저장 전에 dict로 바꾼다.
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -121,6 +125,8 @@ def save_checkpoint(
     torch.save(
         {
             "feature_columns": cols,
+            # asdict(cfg): ClusterAEConfig 객체를 {"k": 0, "min_segment_slots": 3, ...} dict로 변환.
+            # 나중에 체크포인트를 열면 어떤 하이퍼파라미터로 학습했는지 그대로 확인할 수 있다.
             "config": asdict(cfg),
             "segmentation": segmentation_payload(segment_info),
             "raw_signature": raw_signature,
@@ -173,6 +179,7 @@ def write_prediction(
                 "train_only_contiguous_context_segmentation_plus_"
                 "iterative_decontamination_autoencoder"
             ),
+            # 예측 JSON에도 같은 설정 dict를 넣어, 파일만 보고 학습 조건을 재현할 수 있게 한다.
             "config": asdict(cfg),
             "context_models": context_summary(
                 artifacts,
