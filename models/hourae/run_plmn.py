@@ -76,7 +76,11 @@ def save_checkpoint(
     cfg: AEConfig,
 ) -> str:
     # 학습 결과를 PLMN별 .pt 한 파일에 묶어 저장한다.
-    # 경로 예: MODEL_DIR/{plmn}/hour_ae.pt
+    # path = 저장할 파일. 예: models/hourae/model/P2291/hour_ae.pt
+    # path.parent = 그 파일이 들어갈 폴더. 예: models/hourae/model/P2291
+    # torch.save는 파일을 쓰지만, 폴더가 없으면 실패하므로 먼저 폴더를 만든다.
+    #   parents=True  → 중간 폴더(model 등)가 없어도 위쪽부터 같이 생성
+    #   exist_ok=True → 폴더가 이미 있어도 에러 없이 통과
     path = MODEL_DIR / plmn / "hour_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
 

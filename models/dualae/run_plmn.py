@@ -93,6 +93,11 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     # Temporal warm-up 동안은 Point score만 존재한다.
     combined_z = np.fmax(temporal_z, point_z)
     threshold = float(cfg.threshold_sigma)
+    # path = 저장할 파일. 예: models/dualae/model/P2291/dual_ae.pt
+    # path.parent = 그 파일이 들어갈 폴더. 예: models/dualae/model/P2291
+    # torch.save는 파일을 쓰지만, 폴더가 없으면 실패하므로 먼저 폴더를 만든다.
+    #   parents=True  → 중간 폴더(model 등)가 없어도 위쪽부터 같이 생성
+    #   exist_ok=True → 폴더가 이미 있어도 에러 없이 통과
     path = ROOT / "models/dualae/model" / plmn / "dual_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
