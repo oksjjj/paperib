@@ -392,7 +392,20 @@ def fit_context_segmentation(
     if not accepted:
         raise RuntimeError("가능한 연속 K 분할이 없습니다")
 
-    # --k를 명시하면 K를 고정하고, 그렇지 않으면 TRAIN profile의 silhouette가 가장 높은 K를 선택한다.
+    # 여러 K 후보 중 하나를 고른다.
+    # accepted 한 원소 = (silhouette, k, labels, boundaries, within_sse)
+    #   item[0] = silhouette, item[1] = k
+    #
+    # --k로 K를 고정한 경우:
+    #   candidate_ks = [그 K] 하나 → 루프도 한 번 → accepted 원소도 하나.
+    #   아래 sort는 실질적으로 아무 일도 없고, accepted[0]이 곧 그 분할이다.
+    # --k를 안 준 경우(자동):
+    #   accepted에 k_min..k_max 후보가 여러 개 들어 있고, silhouette 최댓값을 고른다.
+    #
+    # sort의 key=lambda item: (-item[0], item[1]) 의미:
+    #   1순위: silhouette가 큰 쪽이 앞 (오름차순 sort이므로 -를 붙여 "큰 값이 작아지게" 함)
+    #   2순위: silhouette가 같으면 k가 작은 쪽이 앞 (단순한 분할 선호)
+    # 정렬 후 accepted[0]이 최종 선택.
     accepted.sort(key=lambda item: (-item[0], item[1]))
     best_sil, selected_k, labels, boundaries, within_sse = accepted[0]
 
