@@ -398,6 +398,19 @@ def run(
 
     # TRAIN에서 발견한 K개 context 각각에 대해 독립적인 scaler와 두 단계 AE를 학습한다.
     for context_id in range(int(segment_info["selected_k"])):
+        # np.flatnonzero(조건 배열):
+        #   입력이 True/False(또는 0이 아닌 값)인 1차원 배열일 때,
+        #   True인 위치의 인덱스만 모아 1차원으로 반환한다.
+        #   "flat"은 입력을 한 줄로 펼친 뒤 인덱스를 준다는 뜻. 여기선 원래 1차원이라
+        #   그냥 "몇 번째 행인지" 번호 목록이 된다.
+        #
+        # train_context_ids == context_id
+        #   → 길이 = TRAIN 샘플 수인 bool 마스크. 해당 context면 True.
+        #   예: train_context_ids = [0, 0, 1, 1, 0], context_id = 0
+        #        마스크             = [T, T, F, F, T]
+        #        np.flatnonzero(...) → idx = [0, 1, 4]
+        #
+        # 아래에서 prep["train"][idx]로 그 context에 속한 TRAIN 행만 뽑아 AE를 학습한다.
         idx = np.flatnonzero(train_context_ids == context_id)
         # ClusterAE에서는 context_id를 group_seed로 사용한다.
         # 공통 fit_decontaminated_group() 안에서
