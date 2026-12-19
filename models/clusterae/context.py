@@ -355,6 +355,14 @@ def fit_context_segmentation(
         )
 
         # silhouette는 구간 내부 거리와 다른 구간까지의 거리의 상대적 크기를 비교한다.
+        # np.bincount(labels, minlength=k):
+        #   labels  = 길이 n의 context ID 배열 (값 0..k-1). 각 원소는 "그 slot이 속한 context".
+        #   minlength = 결과 배열의 최소 길이. 어떤 ID가 labels에 한 번도 없어도
+        #     sizes[id]=0 칸을 남겨 길이를 항상 k로 맞춘다 (빈 구간 누락 방지).
+        #   반환 sizes[i] = (labels == i)인 slot 개수 = context i의 구간 길이.
+        #   예: labels=[0,0,0,1,1,2,...], k=3 → sizes ≈ [길이0, 길이1, 길이2]
+        # 아래에서 sizes.min()/max()로 최단·최장 구간 길이를 보고,
+        # 모든 구간이 최소 길이 m 이상인지(meets_min_length) 판정한다.
         sizes = np.bincount(labels, minlength=int(k))
         sil = float(silhouette_score(x, labels, metric="euclidean"))
 
@@ -365,7 +373,8 @@ def fit_context_segmentation(
             "min_segment_slots": int(sizes.min()),
             "max_segment_slots": int(sizes.max()),
             "boundaries": [int(v) for v in boundaries],
-            "eligible": bool(int(sizes.min()) >= m),
+            # True면 모든 context 구간 길이가 m 이상 (최소 길이 조건을 만족).
+            "meets_min_length": bool(int(sizes.min()) >= m),
         }
         candidates.append(row)
         accepted.append(
