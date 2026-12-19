@@ -203,18 +203,47 @@ class DecontaminatedAEArtifacts:
         }
 
     def checkpoint_payload(self, *, include_losses: bool = False) -> dict:
-        """자체 AE checkpoint 필드를 기존 형식으로 반환한다."""
+        """한 그룹의 2단계 AE 학습 결과를, 체크포인트에 넣는 dict로 만든다.
+
+        여기서 말하는 AE는 이 저장소에서 직접 구현한 PointAutoEncoder이다.
+        HourAE, ClusterAE, TimeAE, DualAE가 이 함수를 같이 쓴다.
+        (RoCA처럼 외부에서 가져온 모델은 별도 저장 경로를 쓴다.)
+
+        이 함수가 만드는 dict는 AE 하나분의 내용물이다.
+        키는 아래 payload와 같고, 모델이 달라도 이 안쪽 이름은 같다.
+        달라지는 것은 체크포인트 파일에서 이 dict를 어느 칸에 넣느냐이다.
+
+        HourAE는 시간대마다 AE가 있어서, hours 아래에 시간 번호를 키로 넣는다.
+          {"hours": {"3": 이_dict, "4": 이_dict, ...}}
+
+        ClusterAE는 context마다 AE가 있어서, contexts 아래에 context 번호를 키로 넣는다.
+          {"contexts": {"1": 이_dict(+final_clean_scores), ...}}
+
+        TimeAE는 AE가 하나라서, artifacts 칸에 바로 넣는다.
+          {"artifacts": 이_dict}
+
+        DualAE는 가지가 두 개라서, 같은 형식의 dict를 두 칸에 넣는다.
+          {"temporal_artifacts": 이_dict, "point_artifacts": 이_dict}
+        """
         payload = {
+            # Stage-1 / Final AE 가중치. 추론은 주로 final_state를 복원한다.
             "final_state": self.final_state,
             "stage1_state": self.stage1_state,
+            # 각 단계 학습 때 fit한 RobustScaler. 추론 때 같은 스케일로 변환한다.
             "stage1_scaler": self.stage1_scaler,
             "final_scaler": self.final_scaler,
+            # Stage-1 TRAIN MSE에서 상위 stage1_remove_pct%를 자를 때 쓴 경계.
             "stage1_threshold_mse": self.stage1_threshold_mse,
+            # Final AE의 clean TRAIN MSE 평균·표준편차. 이상 점수를 z로 바꿀 때 쓴다.
             "final_score_mean": self.final_score_mean,
             "final_score_std": self.final_score_std,
+            # n_train = 이 그룹의 원래 TRAIN 행 수
+            # n_removed = Stage-1에서 잠재 이상치로 뺀 행 수
             "n_train": self.n_train,
             "n_removed": self.n_removed,
         }
+        # include_losses=True이면 마지막 epoch의 학습 loss도 함께 넣는다.
+        # TimeAE/DualAE는 True, HourAE/ClusterAE는 기본 False.
         if include_losses:
             payload.update(stage1_final_loss=self.stage1_final_loss,
                            final_final_loss=self.final_final_loss)
