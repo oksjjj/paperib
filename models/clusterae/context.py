@@ -341,6 +341,11 @@ def fit_context_segmentation(
         min_segment_slots=m,
     )
 
+    # 같은 K 후보를 두 리스트에 나눠 담는다. 필터링 차이는 없고(둘 다 성공한 K 전부),
+    # 용도·형태만 다르다.
+    # candidates: 점수·요약만 담은 dict. 나중에 candidate_scores로 그대로 반환(기록/비교용).
+    # accepted:  실제 분할 결과(labels, boundaries)까지 든 튜플. 여기서 best K를 고르고
+    #            최종 slot_to_context / segments를 만들 때 쓴다.
     candidates: list[dict[str, Any]] = []
     accepted: list[tuple[float, int, np.ndarray, list[int], float]] = []
 
@@ -376,7 +381,10 @@ def fit_context_segmentation(
             # True면 모든 context 구간 길이가 m 이상 (최소 길이 조건을 만족).
             "meets_min_length": bool(int(sizes.min()) >= m),
         }
+        # 요약 기록용 (labels 배열은 넣지 않음).
         candidates.append(row)
+        # 선택용: (silhouette, k, labels, boundaries, within_sse).
+        # labels.copy()는 이후 k 루프에서 labels를 덮어써도 이 후보 결과가 안 바뀌게 복사.
         accepted.append(
             (sil, int(k), labels.copy(), list(boundaries), float(within_sse))
         )
