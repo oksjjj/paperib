@@ -438,5 +438,24 @@ def context_ids_from_slots(
     slots: np.ndarray,
     slot_to_context: np.ndarray,
 ) -> np.ndarray:
-    # TRAIN에서 확정한 288개 lookup table을 모든 split에 동일하게 적용한다.
+    """샘플마다의 slot 번호를, TRAIN에서 정한 context ID로 바꾼다.
+
+    slots: 길이 = 샘플 수. 각 원소는 그 행의 5분 시각 번호 (0~287).
+      예: 00:00 → 0, 09:00 → 108, 23:55 → 287.
+      TRAIN/VALID/TEST 모두 같은 형식의 배열이 들어온다 (prep["train_slots"] 등).
+
+    slot_to_context: 길이 = 288. 인덱스 = slot 번호, 값 = context ID.
+      fit_context_segmentation이 만든 labels와 같은 표.
+      예: K=3, 경계가 [0, 72, 180, 288]이면
+        slot 0..71   → context 0
+        slot 72..179 → context 1
+        slot 180..287 → context 2
+        즉 slot_to_context[0]=0, slot_to_context[108]=1, slot_to_context[200]=2.
+    """
+    # numpy 고급 인덱싱: 길이 N인 slots로 길이 288 표를 한꺼번에 조회한다.
+    #   slots            = [0, 0, 108, 200]
+    #   slot_to_context  = 위 예
+    #   결과             = [0, 0, 1, 2]   # 길이 = 샘플 수
+    # 같은 시각이면 날짜·split이 달라도 항상 같은 context ID가 나온다.
+    # TRAIN에서 만든 표를 VALID/TEST에도 그대로 적용한다.
     return slot_to_context[np.asarray(slots, dtype=int)].astype(np.int16)
