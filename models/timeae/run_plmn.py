@@ -34,6 +34,11 @@ def run(plmn, cfg, eval_test=False):
     for name, lo, hi in (("valid", a, b), ("test", b, len(context))):
         if name == "test" and not eval_test:
             continue
+        # score_grouped_models는 HourAE/ClusterAE와 같은 "그룹별 모델" 형식을 받는다.
+        #   group_ids: 각 행이 몇 번 그룹인지. TimeAE는 모델이 하나라 전부 0.
+        #     np.zeros(hi-lo) → 길이 = 이번 split 행 수, 값 = 모두 0. 예: [0,0,0,...]
+        #   artifacts: {그룹번호: 학습 결과}. TimeAE는 art가 1개뿐이라 {0: art}로 맞춘다.
+        #     HourAE는 {0: art0, 1: art1, ...}, ClusterAE는 context 번호가 키가 된다.
         scores[name] = score_grouped_models(
             prep[name], np.zeros(hi-lo, dtype=int), {0: art},
             n_features=len(prep["cols"]), cfg=cfg, device=device,
