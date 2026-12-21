@@ -203,7 +203,7 @@ def _pot_threshold(
 
     if len(excess) < int(min_exceedances) or alpha <= 0 or alpha >= p_u:
         meta["fallback"] = True
-        meta["fallback_reason"] = "insufficient_tail_or_invalid_alpha"
+        meta["fallback_reason"] = "꼬리 샘플 부족 또는 alpha 범위 오류"
         return fallback, meta
 
     try:
@@ -233,7 +233,7 @@ def _pot_threshold(
         return threshold, meta
     except Exception as exc:
         meta["fallback"] = True
-        meta["fallback_reason"] = f"gpd_fit_failed:{type(exc).__name__}"
+        meta["fallback_reason"] = f"GPD 적합 실패:{type(exc).__name__}"
         return fallback, meta
 
 
@@ -398,10 +398,10 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
         "eval_split": "valid",
         "model": "cluster_ae",
-        "threshold_source": "context-wise final clean TRAIN reconstruction error",
+        "threshold_source": "context별 Final clean TRAIN 재구성 오차",
         "validation_labels_used_for_threshold_selection": False,
         "validation_labels_used_for_evaluation_only": True,
-        "score_basis": "raw_reconstruction_mse",
+        "score_basis": "원 재구성 MSE",
         "vus_pr": vus_pr,
         "methods": methods,
         "note": (

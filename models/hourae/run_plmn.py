@@ -125,9 +125,9 @@ def write_prediction(
 ) -> str:
     payload = prediction_payload(
         plmn=plmn, source=f"hour_ae_{split_name}", model="hour_ae",
-        run_name="24h_iterative", eval_split=split_name,
+        run_name="24시간대 반복 학습", eval_split=split_name,
         times=times, scores=scores, threshold=threshold,
-        threshold_method="per_hour_clean_train_mse_mean_plus_sigma",
+        threshold_method="시간대별 clean TRAIN MSE 평균+표준편차 배수",
         feature_columns=cols, split=split_meta, bundle=bundle,
     )
     payload["timezone"] = cfg.timezone
@@ -138,11 +138,11 @@ def write_prediction(
     )
     payload.update({
         "training": {
-            "method": "24_hour_autoencoder_iterative_decontamination",
+            "method": "24개 시간대마다 이상 후보를 걷어 내며 AutoEncoder를 반복 학습",
             "config": asdict(cfg),
             "hour_models": hour_summary(artifacts, cfg),
             "note": (
-                "Stage-1에서 reconstruction error 상위 구간을 제거한 뒤, "
+                "Stage-1에서 재구성 오차 상위 구간을 제거한 뒤, "
                 "남은 TRAIN 포인트로 Final AutoEncoder를 처음부터 다시 학습한다. "
                 "라벨은 학습·점수 산출이 모두 끝난 뒤에만 읽는다."
             ),

@@ -127,25 +127,29 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
             bundle = evaluate_valid(y[lo:hi], s, threshold, vus_window=vus_window,
                                     sample_minutes=SAMPLE_MINUTES)
             training = {"config": asdict(cfg), "window": window,
-                        "time_encoding": "daily_slot_sin_cos"}
+                        "time_encoding": "하루 시각의 sin/cos"}
             if art is not None:
                 training.update(n_train=art.n_train, n_removed_stage1=art.n_removed,
                                 final_train_mse_mean=art.final_score_mean,
                                 final_train_mse_std=art.final_score_std)
             else:
-                training["fusion"] = "max_branch_z"
+                training["fusion"] = "두 가지 z-score 중 큰 값"
             if model == "dual_point_ae":
                 training["condition_columns"] = ["sin", "cos", "M971"]
             payload = prediction_payload(
                 plmn=plmn, source=source, model=model, run_name="paperib",
                 eval_split=split, times=times, scores=s, threshold=threshold,
-                threshold_method="max_branch_z" if art is None else "clean_train_mse_mean_plus_sigma",
+                threshold_method=(
+                    "두 가지 z-score 중 큰 값"
+                    if art is None
+                    else "clean TRAIN MSE 평균+표준편차 배수"
+                ),
                 feature_columns=features, split=prep["split"], bundle=bundle,
             )
             payload["timezone"] = cfg.timezone
             payload["metrics"].update(train_labels_used=False,
                                       validation_labels_used_for_training=False,
-                                      gt_scope="all_attach_anomalies")
+                                      gt_scope="전체 이상 이벤트")
             payload["training"] = training
             if mse is not None:
                 payload["score_series"]["raw_reconstruction_mse"] = finite_values(mse[lo:hi])

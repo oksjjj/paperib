@@ -93,7 +93,7 @@ def segmentation_payload(
 ) -> dict[str, Any]:
     slot_to_context = segment_info["slot_to_context"]
     return {
-        "method": "train_only_robust_profile_contiguous_dp",
+        "method": "TRAIN robust profile 기반 연속 DP 분할",
         "selected_k": int(segment_info["selected_k"]),
         "selected_silhouette": float(
             segment_info["selected_silhouette"]
@@ -165,9 +165,9 @@ def write_prediction(
 ) -> str:
     payload = prediction_payload(
         plmn=plmn, source=f"cluster_ae_{split_name}", model="cluster_ae",
-        run_name="k_context_iterative", eval_split=split_name,
+        run_name="K개 context 반복 학습", eval_split=split_name,
         times=times, scores=scores, threshold=threshold,
-        threshold_method="per_context_clean_train_mse_mean_plus_sigma",
+        threshold_method="context별 clean TRAIN MSE 평균+표준편차 배수",
         feature_columns=cols, split=split_meta, bundle=bundle,
     )
     payload["timezone"] = cfg.timezone
@@ -194,8 +194,8 @@ def write_prediction(
     payload.update({
         "training": {
             "method": (
-                "train_only_contiguous_context_segmentation_plus_"
-                "iterative_decontamination_autoencoder"
+                "TRAIN만으로 연속 시간 context를 나눈 뒤, "
+                "context마다 이상 후보를 걷어 내며 AutoEncoder를 반복 학습"
             ),
             # 예측 JSON에도 같은 설정 dict를 넣어, 파일만 보고 학습 조건을 재현할 수 있게 한다.
             "config": asdict(cfg),

@@ -132,9 +132,9 @@ def write_roca_prediction(
             "scores": [float(v) if np.isfinite(v) else None for v in scores],
             "threshold": float(threshold),
             "note": (
-                "RoCA score는 hypersphere center 거리 기반 loss_n이며 "
-                "값이 클수록 anomaly에 가깝다. "
-                "기본 threshold는 TRAIN score q0.99이다. "
+                "RoCA score는 hypersphere center와의 거리 기반 loss_n이며 "
+                "값이 클수록 이상에 가깝다. "
+                "기본 threshold는 TRAIN score의 0.99 분위수이다. "
                 "원본 구현: ruiking04/RoCA."
             ),
         },
@@ -197,7 +197,7 @@ def write_roca_prediction(
             "threshold_method": "percentile",
             "score_polarity": "higher_is_anomaly",
             "eval_split": "valid",
-            "note": "PA-F1과 Accuracy는 primary reporting에서 제외함",
+            "note": "PA-F1과 Accuracy는 주요 보고에서 제외함",
         },
     }
     path = os.path.join(PRED_DIR, f"{plmn}_{source}.json")

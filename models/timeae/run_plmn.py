@@ -49,7 +49,7 @@ def run(plmn, cfg, eval_test=False):
     path = ROOT / "models/timeae/model" / plmn / "time_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"feature_columns": prep["cols"], "config": asdict(cfg),
-                "time_dim": 2, "time_encoding": "daily_slot_sin_cos",
+                "time_dim": 2, "time_encoding": "하루 시각의 sin/cos",
                 "artifacts": art.checkpoint_payload(include_losses=True)}, path)
 
     # 전문가 라벨은 학습과 점수 산출이 모두 끝난 뒤 평가에만 읽는다.
@@ -65,14 +65,14 @@ def run(plmn, cfg, eval_test=False):
                                 vus_window=window, sample_minutes=SAMPLE_MINUTES)
         payload = prediction_payload(
             plmn=plmn, source=f"time_ae_{name}", model="time_ae",
-            run_name="daily_time_conditioned", eval_split=name, times=times,
-            scores=z, threshold=threshold, threshold_method="clean_train_mse_mean_plus_sigma",
+            run_name="하루 시각 조건 단일 모델", eval_split=name, times=times,
+            scores=z, threshold=threshold, threshold_method="clean TRAIN MSE 평균+표준편차 배수",
             feature_columns=prep["cols"], split=prep["split"], bundle=bundle,
         )
         payload["timezone"] = cfg.timezone
         payload["metrics"].update(train_labels_used=False, validation_labels_used_for_training=False)
         payload["training"] = {
-            "config": asdict(cfg), "time_encoding": "daily_slot_sin_cos",
+            "config": asdict(cfg), "time_encoding": "하루 시각의 sin/cos",
             "n_train": art.n_train, "n_removed_stage1": art.n_removed,
             "final_train_mse_mean": art.final_score_mean,
             "final_train_mse_std": art.final_score_std,
