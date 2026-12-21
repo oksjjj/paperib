@@ -12,7 +12,7 @@ paperib의 공통 데이터/평가 형식에 직접 연결한 실행 코드다.
     → hypersphere center 기준 anomaly score 계산
     → TRAIN score quantile로 label-free threshold 결정
     → VALID score를 전문가 label과 비교
-    → UI용 prediction JSON 저장
+    → prediction JSON 저장
 
 실행 예:
   ../.venv/bin/python run_plmn.py --plmn P0480 --epochs 20
@@ -338,7 +338,7 @@ def train_and_eval(
             json.dumps(history, indent=2), encoding="utf-8"
         )
 
-    # UI 및 공통 평가 파이프라인에서 사용할 validation prediction JSON을 만든다.
+    # validation의 anomaly score와 평가 결과를 prediction JSON으로 저장한다.
     times_valid = prep["times"].iloc[
         prep["train_end"] : prep["valid_end"]
     ]

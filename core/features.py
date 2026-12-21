@@ -14,7 +14,7 @@ MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY
 SLOTS_PER_HOUR = int(MINUTES_PER_HOUR / SAMPLE_MINUTES)
 SLOTS_PER_DAY = HOURS_PER_DAY * SLOTS_PER_HOUR
 
-# 논문 평가 대상 10개 사업자. 순서는 결과 표와 UI에서도 공통으로 사용한다.
+# 논문 평가 대상 10개 사업자. 결과 표에서도 이 순서를 사용한다.
 PAPER_PLMNS: tuple[str, ...] = (
     "P0480",
     "P0714",

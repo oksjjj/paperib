@@ -1,7 +1,4 @@
-"""PLMN cache 관리 및 사업자 순위 계산 (학습 전처리와 별도).
-
-데이터 로더, UI 및 cache 생성 스크립트가 공유한다. 모델 학습 알고리즘과는 별개다.
-"""
+"""PLMN cache 관리 및 사업자 순위 계산."""
 from __future__ import annotations
 
 import json
@@ -56,7 +53,7 @@ def clear_plmn_cache(plmn: str | None = None) -> int:
     targets = [CACHE_DIR / f"{plmn}.pkl"] if plmn else list(CACHE_DIR.glob("*.pkl"))
     removed = 0
     for path in targets:
-        # UI score cache는 별도 이름 규칙이므로 전체 삭제 시에도 건드리지 않는다.
+        # 전체 삭제 시에도 score cache는 제외하고 raw 데이터 cache만 삭제한다.
         if "_score_" in path.name:
             continue
         if path.exists():

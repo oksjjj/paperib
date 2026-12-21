@@ -290,7 +290,7 @@ def run(
         prep["train_end"] : prep["valid_end"]
     ].reset_index(drop=True)
 
-    # UI에서 동일 시점의 점수, threshold, 예측 이벤트와 평가 결과를 확인할 수 있도록 저장한다.
+    # validation의 anomaly score, threshold, 예측 이벤트와 평가 결과를 저장한다.
     valid_path = write_prediction(
         plmn=plmn,
         split_name="valid",

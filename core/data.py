@@ -1,8 +1,7 @@
-"""UI와 독립적인 연구용 데이터 로딩 및 시간순 분할 유틸리티.
+"""모델 학습 및 평가에 사용하는 데이터 로딩과 전처리 기능.
 
-이 파일은 모델 학습·평가·UI가 함께 사용하는 데이터 접근의 canonical 공통 계층이다.
 raw CSV 로딩, cache 조회, 시간축 길이 검사, 시간순 분할과 모델용 전처리를 제공한다.
-signature, 경로, 순위 계산 및 cache 관리 기능은 core/cache.py, 화면 경계 계산은 ui/tool.py에 둔다.
+signature, 경로, 순위 계산 및 cache 관리는 core/cache.py에서 담당한다.
 """
 
 from __future__ import annotations
@@ -56,8 +55,7 @@ def load_plmn(
 ) -> pd.DataFrame:
     """여러 raw CSV에서 한 PLMN의 행만 모아 시간순 DataFrame으로 반환한다.
 
-    이 함수는 모델 학습용이므로 UI 표시용 파생 데이터를 만들지 않는다.
-    cache에도 원래 raw counter와 time/PLMN column만 유지한다.
+    cache에는 원래 raw counter와 time/PLMN column만 유지한다.
     """
     # PLMN별 pickle 캐시: raw가 같으면 CSV 재스캔을 건너뛴다.
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

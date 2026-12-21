@@ -1,4 +1,4 @@
-"""RoCA validation 결과를 labeling UI와 공통 평가 코드가 읽는 JSON 형식으로 저장한다.
+"""RoCA validation 결과를 공통 prediction JSON 형식으로 저장한다.
 
 이 파일은 모델을 학습하지 않는다.
 run_plmn.py에서 이미 계산된 score, threshold, validation label을 받아
@@ -30,8 +30,7 @@ def _mask_to_labels(
 ) -> list[dict[str, Any]]:
     """point 단위 anomaly boolean mask를 연속된 range label 목록으로 변환한다.
 
-    UI에서는 개별 point보다 연속 anomaly 구간을 하나의 prediction segment로
-    표시하는 것이 편하므로 True가 이어지는 구간을 묶는다.
+    True가 연속되는 point를 하나의 anomaly segment로 묶는다.
     각 segment의 대표 score는 해당 구간의 최대 anomaly score다.
     """
     times = pd.to_datetime(pd.Series(times), utc=True)
@@ -103,7 +102,7 @@ def write_roca_prediction(
     op = eval_bundle["operational"]
     vus = eval_bundle["vus"]
 
-    # 다른 모델과 동일하게 UTC 시각 문자열로 저장하여 UI와 평가에서 원본 시계열에 정렬한다.
+    # 원본 시계열의 시간축에 맞추기 위해 다른 모델과 동일한 UTC 시각 문자열로 저장한다.
     times_iso = [
         pd.Timestamp(t).tz_convert("UTC").isoformat()
         if pd.Timestamp(t).tzinfo

@@ -122,7 +122,7 @@ def paper_metric_payload(
     threshold: float | None = None,
     threshold_method: str | None = None,
 ) -> dict[str, Any]:
-    """공통 평가 결과를 UI용 paper_metrics 구조로 변환한다."""
+    """공통 평가 결과를 prediction JSON의 paper_metrics 구조로 변환한다."""
     point = bundle.get("point") or {}
     event = bundle.get("event") or {}
     op = bundle.get("operational") or {}
