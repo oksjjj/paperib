@@ -172,9 +172,22 @@ def write_prediction(
     )
     payload["timezone"] = cfg.timezone
     payload["n_context_models"] = int(segment_info["selected_k"])
+    # dict.update(...): 이미 있는 payload["metrics"] dict에 키를 추가·덮어쓴다.
+    # prediction_payload()가 metrics에 VUS, F1 같은 평가 숫자를 이미 넣어 두었고,
+    # 여기서는 그 dict를 통째로 바꾸지 않고 아래 기록용 플래그만 더한다.
+    #   예: metrics = {"vus_pr": 0.81, "f1": 0.7, ...}
+    #        update 후 → {"vus_pr": 0.81, "f1": 0.7, ...,
+    #                     "test_held_out": True, "train_labels_used": False, ...}
+    # 같은 키가 이미 있으면 새 값으로 바뀌고, 없으면 새로 생긴다.
     payload["metrics"].update(
-        test_held_out=split_name != "test", train_labels_used=False,
+        # VALID/TRAIN 파일을 쓸 때는 True, TEST 파일일 때만 False.
+        #   "이 파일의 점수를 최종 시험 구간으로 쓰지 않았다"는 표시.
+        test_held_out=split_name != "test",
+        # 학습·분할에 TRAIN 전문가 라벨을 쓰지 않았다는 표시.
+        train_labels_used=False,
+        # 학습에 VALID 전문가 라벨을 쓰지 않았다는 표시.
         validation_labels_used_for_training=False,
+        # K·context 경계를 고를 때 VALID 전문가 라벨을 쓰지 않았다는 표시.
         validation_labels_used_for_context_selection=False,
     )
     payload["segmentation"] = segmentation_payload(segment_info)
