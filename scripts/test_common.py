@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import ast
 from dataclasses import asdict
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ from core.features import SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_fe
 from models.clusterae.context import fit_context_segmentation, slot_label
 from models.config import AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT, add_ae_arguments, ae_config_values
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
+from scripts import run_all_models
 
 
 class CommonRegression(unittest.TestCase):
@@ -418,6 +420,39 @@ class CommonRegression(unittest.TestCase):
         cfg = ClusterAEConfig(k=MIN_CONTEXT_COUNT - 1)
         with self.assertRaisesRegex(RuntimeError, "가능한 연속 K 분할이 없습니다"):
             fit_context_segmentation(slot_info, cfg)
+
+    def test_model_runners_do_not_import_other_models(self):
+        # 공통 학습 유틸리티는 사용할 수 있지만 다른 모델 runner에 의존하면 안 된다.
+        root = Path(__file__).resolve().parents[1]
+        model_names = ("hourae", "clusterae", "timeae", "dualae", "roca")
+        for name in model_names:
+            source = (root / "models" / name / "run_plmn.py").read_text(encoding="utf-8")
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    modules = [node.module or ""]
+                else:
+                    continue
+                for module in modules:
+                    self.assertFalse(any(
+                        module == f"models.{other}" or module.startswith(f"models.{other}.")
+                        for other in model_names if other != name
+                    ), f"{name}: 다른 모델 모듈을 import합니다: {module}")
+
+    def test_run_all_models_runs_each_model_once(self):
+        with patch("sys.argv", ["run_all_models.py", "--plmn", "P0480"]), \
+                patch.object(run_all_models, "execute") as execute:
+            run_all_models.main()
+        self.assertEqual(execute.call_args_list, [
+            call("models.hourae.run_plmn", "--plmn", "P0480"),
+            call("models.clusterae.run_plmn", "--plmn", "P0480"),
+            call("models.timeae.run_plmn", "--plmn", "P0480"),
+            call("models.roca.run_plmn", "--plmn", "P0480"),
+            call("models.dualae.run_plmn", "--plmn", "P0480"),
+            call("evaluation.eval_vus", "--plmn", "P0480", "--reuse-own-metrics"),
+            call("evaluation.eval_thresholds", "--plmn", "P0480"),
+        ])
 
     def test_cli_defaults(self):
         parser = argparse.ArgumentParser()

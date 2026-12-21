@@ -12,8 +12,9 @@ HourAE와 비교했을 때 AE 구조와 decontamination 방식은 그대로 두�
 5. --k를 고정하지 않았다면 TRAIN-only silhouette score가 가장 높은 K를 선택한다.
 6. 각 context마다 iterative decontamination AutoEncoder를 학습한다.
 7. 각 point는 자신의 5분 slot이 속한 context의 AutoEncoder로 score를 계산한다.
-8. 모든 모델 학습과 score 생성이 끝난 뒤에만 전문가 label을 읽어 평가한다.
-9. 같은 하이퍼파라미터의 고정 24시간 HourAE baseline도 함께 학습해 VALID 성능을 비교한다.
+8. 모든 context 모델 학습과 score 생성이 끝난 뒤에만 전문가 label을 읽어 평가한다.
+
+이 runner는 ClusterAE만 학습·평가한다. HourAE는 별도로 실행한다.
 
 Anomaly score는 11개 core feature의 대칭적인 reconstruction MSE를 사용한다.
 """
@@ -62,7 +63,7 @@ from models.clusterae.context import (
     slot_label,
 )
 from models.config import (
-    AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT,
+    ClusterAEConfig, MIN_CONTEXT_COUNT,
     add_ae_arguments, ae_config_values, validate_ae_arguments,
 )
 
@@ -282,86 +283,11 @@ def print_context_map(
             flush=True,
         )
 
-
-
-def _metric_delta(
-    context_metrics: dict[str, Any],
-    hour_metrics: dict[str, Any],
-    key: str,
-) -> float | None:
-    a = context_metrics.get(key)
-    b = hour_metrics.get(key)
-    if a is None or b is None:
-        return None
-    return float(a) - float(b)
-
-
-def print_hour24_comparison(
-    *,
-    selected_k: int,
-    context_metrics: dict[str, Any],
-    hour_metrics: dict[str, Any],
-) -> None:
-    """ClusterAE와 HourAE의 validation metric을 한눈에 비교할 수 있는 간단한 표를 출력한다."""
-    print("", flush=True)
-    print("=" * 86, flush=True)
-    print(
-        f"VALID 비교: 적응형 K={selected_k}개 context 대 고정 24시간 AE",
-        flush=True,
-    )
-    print("=" * 86, flush=True)
-    print(
-        f"{'지표':<20} {'적응형K':>16} {'24시간':>16} {'차이(K-24)':>16}",
-        flush=True,
-    )
-
-    rows = [
-        ("VUS-PR", "vus_pr"),
-        ("PR-AUC", "pr_auc"),
-        ("Event-F1", "event_f1"),
-        ("Event-Recall", "event_recall"),
-        ("Point-F1", "f1"),
-        ("FA/day", "false_alarms_per_day"),
-    ]
-
-    for label, key in rows:
-        a = context_metrics.get(key)
-        b = hour_metrics.get(key)
-        d = _metric_delta(context_metrics, hour_metrics, key)
-
-        def fmt(v: Any) -> str:
-            return "N/A" if v is None else f"{float(v):.6f}"
-
-        print(
-            f"{label:<20} {fmt(a):>16} {fmt(b):>16} {fmt(d):>16}",
-            flush=True,
-        )
-
-    print("=" * 86, flush=True)
-
-
-def run_hour24_baseline(
-    *,
-    plmn: str,
-    cfg: ClusterAEConfig,
-    eval_test: bool,
-) -> dict[str, Any]:
-    """공정한 비교를 위해 ClusterAE와 동일한 AE/decontamination 설정으로 기존 HourAE baseline을 다시 학습한다."""
-    from models.hourae import run_plmn as hourae
-    hour_cfg = AEConfig(**ae_config_values(cfg))
-    return hourae.run(
-        plmn=plmn,
-        cfg=hour_cfg,
-        eval_test=eval_test,
-    )
-
-
 def run(
     *,
     plmn: str,
     cfg: ClusterAEConfig,
     eval_test: bool,
-    compare_hour24: bool = True,
 ) -> dict[str, Any]:
     set_seed(cfg.seed)
     # 실행 장치 결정 후 라벨 없이 원본 데이터와 시간순 split을 준비한다.
@@ -645,27 +571,6 @@ def run(
             flush=True,
         )
 
-    # 같은 AE 및 오염 제거 설정으로 고정 24시간 baseline을 실행하여 분할 방식 차이를 비교한다.
-    if compare_hour24:
-        print("", flush=True)
-        print(
-            "동일한 AE 하이퍼파라미터로 고정 24시간 HourAE를 학습한다",
-            flush=True,
-        )
-        hour24_result = run_hour24_baseline(
-            plmn=plmn,
-            cfg=cfg,
-            eval_test=eval_test,
-        )
-        result["hour24_baseline"] = hour24_result
-
-        print_hour24_comparison(
-            selected_k=int(segment_info["selected_k"]),
-            context_metrics=result["valid"],
-            hour_metrics=hour24_result["valid"],
-        )
-
-
     return result
 
 
@@ -691,11 +596,6 @@ def main() -> None:
     )
 
     add_ae_arguments(p)
-    p.add_argument(
-        "--skip_hour24_compare",
-        action="store_true",
-        help="고정 24시간 HourAE 재학습과 비교를 건너뛴다",
-    )
     p.add_argument(
         "--eval_test",
         action="store_true",
@@ -729,7 +629,6 @@ def main() -> None:
         plmn=args.plmn,
         cfg=cfg,
         eval_test=args.eval_test,
-        compare_hour24=not args.skip_hour24_compare,
     )
 
 

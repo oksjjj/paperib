@@ -101,6 +101,18 @@ Precision, Recall, FA/day 비교표가 표시됩니다.
 
 진행 안내, 저장 위치, 오류 메시지는 한국어로 표시한다. 학습 및 수치 로그는 `Epoch`, `Loss`, `train_samples`, `stage1_loss`, `final_loss`, `FA/day` 등 통상적인 영어 용어를 사용한다.
 
+## 모델별 독립 학습 및 VALID 평가
+
+각 runner는 해당 모델만 학습·평가한다. 예를 들어 ClusterAE를 실행해도 HourAE를 재학습하지 않는다. 필요한 모델의 명령만 실행한다.
+
+```bash
+.venv/bin/python -m models.hourae.run_plmn --plmn P0480
+.venv/bin/python -m models.clusterae.run_plmn --plmn P0480
+.venv/bin/python -m models.timeae.run_plmn --plmn P0480
+.venv/bin/python -m models.dualae.run_plmn --plmn P0480
+.venv/bin/python -m models.roca.run_plmn --plmn P0480
+```
+
 ## 전체 모델 학습 및 VALID 평가
 
 ```bash

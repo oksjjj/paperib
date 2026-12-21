@@ -27,9 +27,9 @@ def main() -> None:
 
     for plmn in plmns:
         print(f"===== {plmn} =====", flush=True)
-        # ClusterAE의 HourAE 자동 비교는 생략하고 각각 정확히 한 번만 학습한다.
+        # 각 모델은 독립 실행된다. 전체 학습을 요청한 경우 각각 한 번씩 실행한다.
         execute("models.hourae.run_plmn", "--plmn", plmn)
-        execute("models.clusterae.run_plmn", "--plmn", plmn, "--skip_hour24_compare")
+        execute("models.clusterae.run_plmn", "--plmn", plmn)
         execute("models.timeae.run_plmn", "--plmn", plmn)
         execute("models.roca.run_plmn", "--plmn", plmn)
         execute("models.dualae.run_plmn", "--plmn", plmn)
