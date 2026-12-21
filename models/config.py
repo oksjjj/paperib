@@ -34,8 +34,13 @@ class AEConfig:
     final_epochs: int = 100
     # 한 번의 gradient 갱신에 사용하는 시점 수(데이터가 적으면 실제 크기를 줄인다).
     batch_size: int = 128
-    # Adam 학습률과 가중치 감쇠 계수. anomaly score의 threshold와는 별개이다.
+    # Adam 학습률. 한 번 업데이트할 때 가중치를 얼마나 움직일지. threshold와는 별개이다.
     lr: float = 1e-3
+    # L2 정규화 계수 λ. 학습률을 줄이는 값이 아니다.
+    # 손실을 대략  MSE + λ Σ w²  로 보면, 가중치가 커질수록 벌점이 커진다.
+    # pointae.py에서 Adam(..., weight_decay=cfg.weight_decay)로 넘어가
+    #   gradient에 λ·w 가 더해지는 방식이다 (AdamW처럼 업데이트 후 따로 줄이지는 않음).
+    # 기본값 1e-5는 재구성 MSE에 비해 아주 작은 힘이다.
     weight_decay: float = 1e-5
     # 재현성을 위한 난수 초기값.
     seed: int = 2
