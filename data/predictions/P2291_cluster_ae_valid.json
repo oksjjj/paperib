@@ -2,12 +2,12 @@
   "plmn": "P2291",
   "source": "cluster_ae_valid",
   "model": "cluster_ae",
-  "run_name": "k_context_iterative",
+  "run_name": "K개 context 반복 학습",
   "eval_split": "valid",
-  "updated_at": "2026-12-16T15:16:34.600972+00:00",
+  "updated_at": "2026-12-21T04:38:41.409680+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
-  "threshold_method": "per_context_clean_train_mse_mean_plus_sigma",
+  "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
     "M971",
     "M185",
@@ -49203,7 +49203,7 @@
   "timezone": "Asia/Seoul",
   "n_context_models": 2,
   "segmentation": {
-    "method": "train_only_robust_profile_contiguous_dp",
+    "method": "TRAIN robust profile 기반 연속 DP 분할",
     "selected_k": 2,
     "selected_silhouette": 0.40293466861189,
     "candidate_scores": [
@@ -49218,7 +49218,7 @@
           89,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 3,
@@ -49232,7 +49232,7 @@
           235,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 4,
@@ -49247,7 +49247,7 @@
           236,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 5,
@@ -49263,7 +49263,7 @@
           236,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 6,
@@ -49280,7 +49280,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 7,
@@ -49298,7 +49298,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 8,
@@ -49317,7 +49317,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 9,
@@ -49337,7 +49337,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 10,
@@ -49358,7 +49358,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 11,
@@ -49380,7 +49380,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 12,
@@ -49403,7 +49403,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 13,
@@ -49427,7 +49427,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 14,
@@ -49452,7 +49452,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 15,
@@ -49478,7 +49478,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 16,
@@ -49505,7 +49505,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 17,
@@ -49533,7 +49533,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 18,
@@ -49562,7 +49562,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 19,
@@ -49592,7 +49592,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 20,
@@ -49623,7 +49623,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 21,
@@ -49655,7 +49655,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 22,
@@ -49688,7 +49688,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 23,
@@ -49722,7 +49722,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       },
       {
         "k": 24,
@@ -49757,7 +49757,7 @@
           271,
           288
         ],
-        "eligible": true
+        "meets_min_length": true
       }
     ],
     "selected_within_sse": 370.78230903861913,
@@ -50072,7 +50072,7 @@
     }
   },
   "training": {
-    "method": "train_only_contiguous_context_segmentation_plus_iterative_decontamination_autoencoder",
+    "method": "TRAIN만으로 연속 시간 context를 나눈 뒤, context마다 이상 후보를 걷어 내며 AutoEncoder를 반복 학습",
     "config": {
       "timezone": "Asia/Seoul",
       "stage1_remove_pct": 5.0,
@@ -50426,15 +50426,15 @@
     "vus_window": 1,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-12-16T15:21:47.969420+00:00",
+  "vus_evaluated_at": "2026-12-21T04:44:04.067571+00:00",
   "threshold_evaluation": {
-    "evaluated_at": "2026-12-16T15:21:50.648595+00:00",
+    "evaluated_at": "2026-12-21T04:44:06.675895+00:00",
     "eval_split": "valid",
     "model": "cluster_ae",
-    "threshold_source": "context-wise final clean TRAIN reconstruction error",
+    "threshold_source": "context별 Final clean TRAIN 재구성 오차",
     "validation_labels_used_for_threshold_selection": false,
     "validation_labels_used_for_evaluation_only": true,
-    "score_basis": "raw_reconstruction_mse",
+    "score_basis": "원 재구성 MSE",
     "vus_pr": 0.6557749154844763,
     "methods": [
       {

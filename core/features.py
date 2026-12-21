@@ -60,7 +60,24 @@ def local_slot_ids(local_times: pd.Series) -> np.ndarray:
 
 def time_features(local_times: pd.Series) -> np.ndarray:
     """하루 288개 slot을 sin/cos 시간 조건으로 변환한다."""
+    # local_times: 길이 N인 시각 Series. 예: N=4이면 네 시점.
+    # local_slot_ids(...) → shape (N,). 각 원소는 0~287 slot 번호.
+    #   예: [0, 72, 144, 216]  (00:00, 06:00, 12:00, 18:00)
+    # .astype(np.float64) 후에도 shape는 (N,). 나눗셈을 위해 실수로 바꾼 것뿐이다.
+    #
+    # angle = 2π * slot / 288
+    #   하루를 원 한 바퀴로 보고, slot마다 각도(라디안)를 준다.
+    #   shape (N,). 예: slot 0 → 0, slot 72 → π/2, slot 144 → π, slot 216 → 3π/2
     angle = 2 * np.pi * local_slot_ids(local_times).astype(np.float64) / SLOTS_PER_DAY
+    # np.sin(angle), np.cos(angle): 각각 shape (N,). 원소별 계산이라 길이가 그대로다.
+    # np.column_stack((sin, cos)): 두 1차원 배열을 열로 붙여 shape (N, 2).
+    #   열 0 = sin, 열 1 = cos.
+    #   예: N=4 →
+    #     [[sin0, cos0],
+    #      [sin1, cos1],
+    #      [sin2, cos2],
+    #      [sin3, cos3]]
+    # 반환 dtype은 float32. 뒤에서 counter feature (N, F) 뒤에 붙여 (N, F+2)로 쓴다.
     return np.column_stack((np.sin(angle), np.cos(angle))).astype(np.float32)
 
 

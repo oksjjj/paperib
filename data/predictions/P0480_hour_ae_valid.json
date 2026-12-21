@@ -2,12 +2,12 @@
   "plmn": "P0480",
   "source": "hour_ae_valid",
   "model": "hour_ae",
-  "run_name": "24h_iterative",
+  "run_name": "24시간대 반복 학습",
   "eval_split": "valid",
-  "updated_at": "2026-12-16T14:48:49.708164+00:00",
+  "updated_at": "2026-12-21T04:11:32.593720+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
-  "threshold_method": "per_hour_clean_train_mse_mean_plus_sigma",
+  "threshold_method": "시간대별 clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
     "M971",
     "M185",
@@ -46936,7 +46936,7 @@
   "timezone": "Asia/Seoul",
   "n_hour_models": 24,
   "training": {
-    "method": "24_hour_autoencoder_iterative_decontamination",
+    "method": "24개 시간대마다 이상 후보를 걷어 내며 AutoEncoder를 반복 학습",
     "config": {
       "timezone": "Asia/Seoul",
       "stage1_remove_pct": 5.0,
@@ -47288,7 +47288,7 @@
         "final_final_train_loss": 0.00037018700719012747
       }
     ],
-    "note": "Stage-1에서 reconstruction error 상위 구간을 제거한 뒤, 남은 TRAIN 포인트로 Final AutoEncoder를 처음부터 다시 학습한다. 라벨은 학습·점수 산출이 모두 끝난 뒤에만 읽는다."
+    "note": "Stage-1에서 재구성 오차 상위 구간을 제거한 뒤, 남은 TRAIN 포인트로 Final AutoEncoder를 처음부터 다시 학습한다. 라벨은 학습·점수 산출이 모두 끝난 뒤에만 읽는다."
   },
   "paper_metrics": {
     "primary_metric": "vus_pr",
@@ -47299,5 +47299,5 @@
     "vus_window": 1,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-12-16T15:21:44.996632+00:00"
+  "vus_evaluated_at": "2026-12-21T04:44:01.128997+00:00"
 }

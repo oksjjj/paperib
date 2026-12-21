@@ -4,10 +4,10 @@
   "model": "dual_temporal_ae",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-16T14:57:54.266913+00:00",
+  "updated_at": "2026-12-21T04:20:52.732675+00:00",
   "score_polarity": "higher_is_anomaly",
   "threshold": 3.0,
-  "threshold_method": "clean_train_mse_mean_plus_sigma",
+  "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
     "M971"
   ],
@@ -452,7 +452,7 @@
     ],
     "train_labels_used": false,
     "validation_labels_used_for_training": false,
-    "gt_scope": "all_attach_anomalies"
+    "gt_scope": "전체 이상 이벤트"
   },
   "score_series": {
     "times": [
@@ -23111,7 +23111,7 @@
       "seed": 2
     },
     "window": 12,
-    "time_encoding": "daily_slot_sin_cos",
+    "time_encoding": "하루 시각의 sin/cos",
     "n_train": 22621,
     "n_removed_stage1": 1131,
     "final_train_mse_mean": 0.02331909864175085,
@@ -23126,5 +23126,5 @@
     "vus_window": 4,
     "eval_split": "valid"
   },
-  "vus_evaluated_at": "2026-12-16T15:21:46.377880+00:00"
+  "vus_evaluated_at": "2026-12-21T04:44:02.485098+00:00"
 }

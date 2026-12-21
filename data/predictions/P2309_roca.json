@@ -4,7 +4,7 @@
   "model": "roca",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-16T15:03:08.471818+00:00",
+  "updated_at": "2026-12-21T04:26:12.002883+00:00",
   "threshold": 0.08693051338195801,
   "threshold_method": "percentile",
   "window_length": 32,
@@ -16720,7 +16720,7 @@
       0.08529424667358398
     ],
     "threshold": 0.08693051338195801,
-    "note": "RoCA score는 hypersphere center 거리 기반 loss_n이며 값이 클수록 anomaly에 가깝다. 기본 threshold는 TRAIN score q0.99이다. 원본 구현: ruiking04/RoCA."
+    "note": "RoCA score는 hypersphere center와의 거리 기반 loss_n이며 값이 클수록 이상에 가깝다. 기본 threshold는 TRAIN score의 0.99 분위수이다. 원본 구현: ruiking04/RoCA."
   },
   "score_polarity": "higher_is_anomaly",
   "metrics": {
@@ -16769,11 +16769,6 @@
     "median_detection_delay_min": 30.0,
     "n_detected_events": 1,
     "n_missed_events": 0,
-    "excluded_from_primary": [
-      "point_adjusted_f1",
-      "accuracy"
-    ],
-    "auroc_policy": "auxiliary_only",
     "model": "roca",
     "threshold_quantile": 0.99,
     "upstream": "ruiking04/RoCA",
@@ -16840,7 +16835,7 @@
     "threshold_method": "percentile",
     "score_polarity": "higher_is_anomaly",
     "eval_split": "valid",
-    "note": "PA-F1과 Accuracy는 primary reporting에서 제외함",
+    "note": "PA-F1과 Accuracy는 주요 보고에서 제외함",
     "primary_metric": "vus_pr",
     "vus_pr": 0.006019069128272092,
     "vus_roc": 0.5942721766704374,
@@ -16848,5 +16843,5 @@
     "auc_pr": 0.005177778396157927,
     "vus_window": 31
   },
-  "vus_evaluated_at": "2026-12-16T15:21:47.058553+00:00"
+  "vus_evaluated_at": "2026-12-21T04:44:03.156525+00:00"
 }
