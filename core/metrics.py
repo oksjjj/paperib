@@ -432,7 +432,9 @@ def _f(v: Any) -> float | None:
         x = float(v)
     except (TypeError, ValueError):
         return None
-    return x if x == x else None
+    if np.isnan(x):
+        return None
+    return x
 
 
 def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
