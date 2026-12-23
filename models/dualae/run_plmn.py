@@ -159,6 +159,12 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    # add_mutually_exclusive_group(): 서로 동시에 쓸 수 없는 옵션 묶음을 만든다.
+    #   이 그룹에 넣은 옵션은 명령줄에서 하나만 줄 수 있다.
+    #   --plmn P0110         → 한 사업자만 실행
+    #   --all                → 논문 대상 10개 사업자 전부 실행
+    #   --plmn P0110 --all   → argparse가 "not allowed with" 에러를 내고 종료
+    # 둘 다 안 주면 --plmn 기본값 P0480으로 실행한다.
     scope = p.add_mutually_exclusive_group()
     scope.add_argument("--plmn", default="P0480")
     scope.add_argument("--all", action="store_true")
