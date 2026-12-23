@@ -210,8 +210,12 @@ def main() -> None:
     p.add_argument("--window", type=int, default=DEFAULT_DUALAE_WINDOW)
     # nargs="+": 옵션을 지정하면 feature명을 하나 이상 입력한다.
     # 생략하면 기본 목록을 사용한다. 나머지 열은 자동으로 feature_base가 된다.
-    p.add_argument("--timeseries_base_cols", nargs="+", default=DEFAULT_TIMESERIES_BASE_COLUMNS,
-                   help="시계열 AE의 복원 대상으로 사용할 feature 목록 (기본값: %(default)s)")
+    p.add_argument(
+        "--timeseries_base_cols", nargs="+", metavar="FEATURE",
+        default=DEFAULT_TIMESERIES_BASE_COLUMNS,
+        help="시계열 AE의 복원 대상 feature 목록. 여러 feature는 공백으로 구분한다. "
+             "예: --timeseries_base_cols M971 M185 (기본값: %(default)s)",
+    )
     args = p.parse_args()
 
     validate_ae_arguments(p, args)
