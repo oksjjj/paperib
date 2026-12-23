@@ -1,4 +1,4 @@
-"""M971 시계열 AE와 Failure Cause point AE를 독립적으로 학습하는 DualAE."""
+"""timeseries_base의 시계열 AE와 feature_base의 point AE를 독립적으로 학습하는 DualAE."""
 from __future__ import annotations
 
 import argparse
@@ -27,13 +27,40 @@ MODELS = ("dual_temporal_ae", "dual_point_ae", "dual_ae")
 # 기본 window는 12 point(5분 간격 기준 1시간), 최소 2 point는 시계열 비교에 필요하다.
 DEFAULT_DUALAE_WINDOW = 12
 MIN_TEMPORAL_WINDOW = 2
+# 현재 실험에서는 한 feature를 사용한다. 여러 feature를 지정할 수도 있다.
+DEFAULT_TIMESERIES_BASE_COLUMNS = ("M971",)
 
 
-def causal_windows(m971: np.ndarray, window: int) -> np.ndarray:
-    """현재 및 과거 M971만 포함하는 stride=1 window. 행 i의 끝은 i+window-1."""
-    if window < MIN_TEMPORAL_WINDOW or len(m971) < window:
+def resolve_base_columns(
+    cols: list[str], timeseries_base_cols: list[str] | tuple[str, ...],
+) -> tuple[list[str], list[str]]:
+    """시계열 AE의 복원 대상과 나머지 point AE의 복원 대상을 분리한다."""
+    timeseries_base_cols = list(timeseries_base_cols)
+    if not timeseries_base_cols:
+        raise ValueError("timeseries_base feature를 하나 이상 지정해야 합니다.")
+    if len(set(timeseries_base_cols)) != len(timeseries_base_cols):
+        raise ValueError("timeseries_base feature를 중복 지정할 수 없습니다.")
+    missing = [c for c in timeseries_base_cols if c not in cols]
+    if missing:
+        raise ValueError(f"사용할 수 없는 timeseries_base feature: {missing}")
+    # timeseries_base는 지정한 열 순서, feature_base는 원래 feature 순서를 유지한다.
+    feature_base_cols = [c for c in cols if c not in timeseries_base_cols]
+    if not feature_base_cols:
+        raise ValueError("feature_base feature가 하나 이상 남아 있어야 합니다.")
+    return timeseries_base_cols, feature_base_cols
+
+
+def causal_windows(timeseries_base: np.ndarray, window: int) -> np.ndarray:
+    """(N, K)의 현재·과거 W개 시점을 (N-W+1, W*K)의 AE 입력으로 구성한다."""
+    if timeseries_base.ndim != 2 or timeseries_base.shape[1] == 0:
+        raise ValueError("timeseries_base는 feature가 하나 이상인 2차원 배열이어야 합니다.")
+    if window < MIN_TEMPORAL_WINDOW or len(timeseries_base) < window:
         raise ValueError("window 길이가 유효하지 않습니다.")
-    return np.lib.stride_tricks.sliding_window_view(m971, window).copy()
+    # axis=0: 시간축에만 window를 적용한다. 반환 shape은 (N-W+1, K, W).
+    windows = np.lib.stride_tricks.sliding_window_view(timeseries_base, window, axis=0)
+    # (window 개수, W, K)로 바꾼 뒤 오래된 시점부터 feature 순서대로 펼친다.
+    # 예: [[1, 10], [2, 20], [3, 30]], W=2 → [[1, 10, 2, 20], [2, 20, 3, 30]].
+    return windows.transpose(0, 2, 1).reshape(len(windows), -1).copy()
 
 
 def fit_branch(values, conditions, n_train, cfg, device, name):
@@ -52,28 +79,35 @@ def fit_branch(values, conditions, n_train, cfg, device, name):
     return art, z, mse
 
 
-def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test: bool = False):
+def run(
+    plmn: str,
+    cfg: AEConfig,
+    window: int = DEFAULT_DUALAE_WINDOW,
+    eval_test: bool = False,
+    timeseries_base_cols: list[str] | tuple[str, ...] = DEFAULT_TIMESERIES_BASE_COLUMNS,
+):
     device = device_for_run()
     prep = prepare_unlabeled_base(plmn, cfg.timezone)
     a, b = prep["train_end"], prep["valid_end"]
     cols = list(prep["cols"])
-    if "M971" not in cols or len(cols) < 2:
-        raise ValueError("M971과 Failure Cause feature가 필요합니다.")
+    timeseries_base_cols, feature_base_cols = resolve_base_columns(cols, timeseries_base_cols)
     if window < MIN_TEMPORAL_WINDOW or a - window + 1 < MIN_AE_TRAIN_POINTS:
         raise ValueError("TRAIN에서 충분한 window를 구성할 수 없습니다.")
     values = np.concatenate([prep["train"], prep["valid"], prep["test"]], axis=0)
-    m971_idx = cols.index("M971")
-    m971 = values[:, m971_idx]
-    cause_cols = [c for c in cols if c != "M971"]
-    causes = np.delete(values, m971_idx, axis=1)
+    # N개 시점, F개 전체 feature 중 K개를 timeseries_base로 사용한다.
+    # timeseries_base: (N, K), feature_base: (N, F-K).
+    timeseries_base = values[:, [cols.index(c) for c in timeseries_base_cols]]
+    feature_base = values[:, [cols.index(c) for c in feature_base_cols]]
     context = time_features(prep["local_times"])
+    temporal_conditions = ["sin", "cos"]
+    point_conditions = [*temporal_conditions, *timeseries_base_cols]
     n = len(values)
 
     # Temporal AE: window 끝 시점의 sin/cos를 조건으로 사용한다.
     # TRAIN window는 끝 시점이 TRAIN 안에 있는 것만 사용한다.
     # VALID/TEST 첫 window는 이미 관측한 이전 split의 과거 데이터만 참조한다.
     offset = window - 1
-    windows = causal_windows(m971, window)
+    windows = causal_windows(timeseries_base, window)
     temporal_art, temporal_z, temporal_mse = fit_branch(
         windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
     )
@@ -81,14 +115,15 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     temporal_z = np.pad(temporal_z, (offset, 0), constant_values=np.nan)
     temporal_mse = np.pad(temporal_mse, (offset, 0), constant_values=np.nan)
 
-    # Point AE: 현재 M971은 복원할 feature가 아니라 알려진 조건이다.
-    # M971의 단위가 sin/cos와 크게 다르므로 전체 TRAIN에서만 RobustScaler를 fit한다.
-    # 이 조건 scaler는 Stage-1/Final에서 고정하고, Cause scaler는 각 단계에서 새로 fit한다.
-    m971_scaler = fit_robust_scaler(m971[:a, None])
-    m971_scaled = m971_scaler.transform(m971[:, None])
-    point_context = np.column_stack([context, m971_scaled]).astype(np.float32)
+    # Point AE: 현재 시점의 timeseries_base K개는 복원 대상이 아니라 조건이다.
+    # 전체 TRAIN에서 각 열의 RobustScaler를 fit하고 Stage-1/Final 사이에 고정한다.
+    # 복원 대상인 feature_base의 scaler는 각 단계에서 새로 fit한다.
+    timeseries_base_scaler = fit_robust_scaler(timeseries_base[:a])
+    timeseries_base_scaled = timeseries_base_scaler.transform(timeseries_base)
+    # 시간 sin/cos 2개와 현재 timeseries_base K개를 연결한다. shape: (N, 2+K).
+    point_context = np.column_stack([context, timeseries_base_scaled]).astype(np.float32)
     point_art, point_z, point_mse = fit_branch(
-        causes, point_context, a, cfg, device, "DualAE Point",
+        feature_base, point_context, a, cfg, device, "DualAE Point",
     )
 
     # 두 branch의 clean TRAIN 기준 z-score 중 큰 값을 사용한다.
@@ -104,11 +139,14 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     path = ROOT / "models/dualae/model" / plmn / "dual_ae.pt"
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
-        "config": asdict(cfg), "window": window, "cause_columns": cause_cols,
-        "temporal_artifacts": temporal_art.checkpoint_payload(include_losses=True), "point_artifacts": point_art.checkpoint_payload(include_losses=True),
-        "point_m971_scaler": m971_scaler,
-        "temporal_conditions": ["sin", "cos"],
-        "point_conditions": ["sin", "cos", "M971"],
+        "config": asdict(cfg), "window": window,
+        "timeseries_base_columns": timeseries_base_cols,
+        "feature_base_columns": feature_base_cols,
+        "temporal_artifacts": temporal_art.checkpoint_payload(include_losses=True),
+        "point_artifacts": point_art.checkpoint_payload(include_losses=True),
+        "point_timeseries_base_scaler": timeseries_base_scaler,
+        "temporal_conditions": temporal_conditions,
+        "point_conditions": point_conditions,
     }, path)
 
     # 전문가 라벨은 두 모델 학습과 모든 score 산출이 끝난 뒤에만 읽는다.
@@ -116,8 +154,8 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     y = anomaly_mask_for_times(prep["times"], load_labels(plmn).get("labels"))
     vus_window = resolve_vus_window(y[a:b], None)
     branches = (
-        ("dual_temporal_ae", temporal_z, temporal_mse, ["M971"], temporal_art),
-        ("dual_point_ae", point_z, point_mse, cause_cols, point_art),
+        ("dual_temporal_ae", temporal_z, temporal_mse, timeseries_base_cols, temporal_art),
+        ("dual_point_ae", point_z, point_mse, feature_base_cols, point_art),
         ("dual_ae", combined_z, None, cols, None),
     )
     for split, lo, hi in (("valid", a, b), ("test", b, n)):
@@ -129,16 +167,22 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
             source = f"{model}_{split}"
             bundle = evaluate_valid(y[lo:hi], s, threshold, vus_window=vus_window,
                                     sample_minutes=SAMPLE_MINUTES)
-            training = {"config": asdict(cfg), "window": window,
-                        "time_encoding": "하루 시각의 sin/cos"}
+            training = {
+                "config": asdict(cfg), "window": window,
+                "timeseries_base_columns": timeseries_base_cols,
+                "feature_base_columns": feature_base_cols,
+                "time_encoding": "하루 시각의 sin/cos",
+            }
             if art is not None:
                 training.update(n_train=art.n_train, n_removed_stage1=art.n_removed,
                                 final_train_mse_mean=art.final_score_mean,
                                 final_train_mse_std=art.final_score_std)
             else:
                 training["fusion"] = "두 가지 z-score 중 큰 값"
-            if model == "dual_point_ae":
-                training["condition_columns"] = ["sin", "cos", "M971"]
+            if model == "dual_temporal_ae":
+                training["condition_columns"] = temporal_conditions
+            elif model == "dual_point_ae":
+                training["condition_columns"] = point_conditions
             payload = prediction_payload(
                 plmn=plmn, source=source, model=model, run_name="paperib",
                 eval_split=split, times=times, scores=s, threshold=threshold,
@@ -164,6 +208,10 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     add_ae_arguments(p)
     p.add_argument("--window", type=int, default=DEFAULT_DUALAE_WINDOW)
+    # nargs="+": 옵션을 지정하면 feature명을 하나 이상 입력한다.
+    # 생략하면 기본 목록을 사용한다. 나머지 열은 자동으로 feature_base가 된다.
+    p.add_argument("--timeseries_base_cols", nargs="+", default=DEFAULT_TIMESERIES_BASE_COLUMNS,
+                   help="시계열 AE의 복원 대상으로 사용할 feature 목록 (기본값: %(default)s)")
     args = p.parse_args()
 
     validate_ae_arguments(p, args)
@@ -172,7 +220,8 @@ def main() -> None:
     cfg = AEConfig(**ae_config_values(args))
 
     for plmn in ae_target_plmns(args):
-        run(plmn=plmn, cfg=cfg, window=args.window, eval_test=args.eval_test)
+        run(plmn=plmn, cfg=cfg, window=args.window, eval_test=args.eval_test,
+            timeseries_base_cols=args.timeseries_base_cols)
 
 
 if __name__ == "__main__":

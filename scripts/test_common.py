@@ -17,10 +17,13 @@ import numpy as np
 import pandas as pd
 
 from core import cache, data, labels, metrics, predictions
-from core.features import PAPER_PLMNS, SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
+from core.features import (
+    PAPER_PLMNS, SAMPLE_MINUTES, SLOTS_PER_HOUR, SLOTS_PER_DAY,
+    local_slot_ids, time_features, fit_robust_scaler,
+)
 from models.clusterae.context import fit_context_segmentation, slot_label
 from models.config import (
-    AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT, add_ae_arguments,
+    AEConfig, ClusterAEConfig, MIN_AE_TRAIN_POINTS, MIN_CONTEXT_COUNT, add_ae_arguments,
     ae_config_values, ae_target_plmns, validate_ae_arguments,
 )
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
@@ -497,6 +500,7 @@ class CommonRegression(unittest.TestCase):
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id in (
                         "DEFAULT_DUALAE_WINDOW", "MIN_TEMPORAL_WINDOW",
+                        "DEFAULT_TIMESERIES_BASE_COLUMNS",
                     ):
                         namespace[target.id] = ast.literal_eval(node.value)
         exec(compile(ast.Module(body=[main], type_ignores=[]), str(path), "exec"), namespace)
@@ -551,6 +555,10 @@ class CommonRegression(unittest.TestCase):
         with patch("sys.argv", ["dualae", "--window", "6"]):
             main()
         self.assertEqual(run.call_args.kwargs["window"], 6)
+        self.assertEqual(tuple(run.call_args.kwargs["timeseries_base_cols"]), ("M971",))
+        with patch("sys.argv", ["dualae", "--timeseries_base_cols", "M185", "M971"]):
+            main()
+        self.assertEqual(run.call_args.kwargs["timeseries_base_cols"], ["M185", "M971"])
         for name, flags in (("clusterae", ["--k", "1"]), ("dualae", ["--window", "1"])):
             main, run = self._runner_cli(name)
             with self.subTest(model=name):
@@ -558,6 +566,125 @@ class CommonRegression(unittest.TestCase):
                         self.assertRaises(SystemExit):
                     main()
                 run.assert_not_called()
+
+
+    def _dual_runner_namespace(self, **dependencies):
+        # torch 없이 실제 runner의 입력 분리, window 구성 및 run()을 검사한다.
+        path = Path(__file__).resolve().parents[1] / "models/dualae/run_plmn.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = ("resolve_base_columns", "causal_windows", "run")
+        constants = ("MIN_TEMPORAL_WINDOW", "DEFAULT_DUALAE_WINDOW",
+                     "DEFAULT_TIMESERIES_BASE_COLUMNS")
+        nodes = [node for node in tree.body
+                 if (isinstance(node, ast.FunctionDef) and node.name in names)
+                 or (isinstance(node, ast.Assign) and any(
+                     isinstance(t, ast.Name) and t.id in constants
+                     for t in node.targets))]
+        namespace = {"np": np, "AEConfig": AEConfig, **dependencies}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
+        return namespace
+
+    def test_dualae_base_groups_and_windows(self):
+        namespace = self._dual_runner_namespace()
+        resolve = namespace["resolve_base_columns"]
+        windows = namespace["causal_windows"]
+
+        cols = ["M971", "M185", "M855", "M965"]
+        self.assertEqual(resolve(cols, ("M971",)), (["M971"], cols[1:]))
+        self.assertEqual(resolve(cols, ["M855", "M971"]), (["M855", "M971"], ["M185", "M965"]))
+        for selected in ([], ["M971", "M971"], ["M000"], cols):
+            with self.subTest(selected=selected), self.assertRaises(ValueError):
+                resolve(cols, selected)
+
+        # K=1: 기존 1차원 시계열 window와 값과 순서가 정확히 같다.
+        series = np.arange(5)
+        np.testing.assert_array_equal(windows(series[:, None], 3),
+                                      np.lib.stride_tricks.sliding_window_view(series, 3))
+        # K=2: 오래된 시점부터 각 시점의 K개 feature를 연결한다.
+        multi = np.column_stack([series, 10 * series])
+        np.testing.assert_array_equal(windows(multi, 3), [
+            [0, 0, 1, 10, 2, 20],
+            [1, 10, 2, 20, 3, 30],
+            [2, 20, 3, 30, 4, 40],
+        ])
+        for values, window in ((series, 3), (np.empty((5, 0)), 3), (multi, 1), (multi, 6)):
+            with self.subTest(shape=values.shape, window=window), self.assertRaises(ValueError):
+                windows(values, window)
+
+
+    def test_dualae_run_base_inputs_and_metadata(self):
+        # 실제 run()과 전처리를 사용하되 AE 학습, 평가 및 저장 I/O만 대체한다.
+        n, a, b, window = 40, 30, 35, 3
+        cols = ["M971", "M185", "M855", "M965"]
+        values = np.arange(n * len(cols), dtype=float).reshape(n, len(cols))
+        times = pd.Series(pd.date_range("2026-01-01", periods=n, freq="5min", tz="UTC"))
+        prep = {"cols": cols, "train": values[:a], "valid": values[a:b],
+                "test": values[b:], "times": times, "local_times": times,
+                "train_end": a, "valid_end": b, "split": {}}
+
+        def branch(x, conditions, n_train, cfg, device, name):
+            art = Mock(n_train=n_train, n_removed=0, final_score_mean=0., final_score_std=1.)
+            score = np.arange(len(x), dtype=float)
+            return art, score, score
+
+        def payload(**kwargs):
+            return {"model": kwargs["model"], "feature_columns": kwargs["feature_columns"],
+                    "metrics": {"vus_pr": None}, "score_series": {"scores": kwargs["scores"]}}
+
+        for selected in (None, ["M855", "M971"]):
+            with self.subTest(selected=selected), tempfile.TemporaryDirectory() as folder:
+                fit = Mock(side_effect=branch)
+                checkpoint = Mock()
+                save = Mock(return_value="test.json")
+                namespace = self._dual_runner_namespace(
+                    ROOT=Path(folder), torch=Mock(save=checkpoint), asdict=asdict,
+                    MIN_AE_TRAIN_POINTS=MIN_AE_TRAIN_POINTS, SAMPLE_MINUTES=SAMPLE_MINUTES,
+                    device_for_run=lambda: "cpu", prepare_unlabeled_base=lambda *_: prep,
+                    time_features=time_features, fit_robust_scaler=fit_robust_scaler,
+                    fit_branch=fit, load_labels=lambda _: {"labels": []},
+                    anomaly_mask_for_times=labels.anomaly_mask_for_times,
+                    resolve_vus_window=lambda *_: 1, evaluate_valid=Mock(return_value={}),
+                    prediction_payload=payload, finite_values=predictions.finite_values,
+                    save_prediction=save,
+                )
+                args = {} if selected is None else {"timeseries_base_cols": selected}
+                namespace["run"]("P0480", AEConfig(), window=window, **args)
+                base_cols = ["M971"] if selected is None else selected
+                other_cols = [c for c in cols if c not in base_cols]
+                base = values[:, [cols.index(c) for c in base_cols]]
+                other = values[:, [cols.index(c) for c in other_cols]]
+                context = time_features(times)
+                tx, tc, t_train = fit.call_args_list[0].args[:3]
+                px, pc, p_train = fit.call_args_list[1].args[:3]
+                self.assertEqual(fit.call_count, 2)
+                np.testing.assert_array_equal(tx, np.stack([
+                    base[i:i+window].reshape(-1) for i in range(n-window+1)
+                ]))
+                np.testing.assert_array_equal(tc, context[window-1:])
+                self.assertEqual(t_train, a-window+1)
+                np.testing.assert_array_equal(px, other)
+                expected_context = np.column_stack([
+                    context, fit_robust_scaler(base[:a]).transform(base)
+                ]).astype(np.float32)
+                np.testing.assert_array_equal(pc, expected_context)
+                self.assertEqual(p_train, a)
+                saved = checkpoint.call_args.args[0]
+                self.assertEqual(saved["timeseries_base_columns"], base_cols)
+                self.assertEqual(saved["feature_base_columns"], other_cols)
+                self.assertEqual(saved["point_conditions"], ["sin", "cos", *base_cols])
+                self.assertEqual(saved["point_timeseries_base_scaler"].n_features_in_, len(base_cols))
+                exports = {c.args[0]["model"]: c.args[0] for c in save.call_args_list}
+                self.assertEqual(set(exports), {"dual_temporal_ae", "dual_point_ae", "dual_ae"})
+                self.assertEqual(exports["dual_temporal_ae"]["feature_columns"], base_cols)
+                self.assertEqual(exports["dual_point_ae"]["feature_columns"], other_cols)
+                self.assertEqual(exports["dual_point_ae"]["training"]["condition_columns"],
+                                 ["sin", "cos", *base_cols])
+                self.assertEqual(exports["dual_ae"]["training"]["timeseries_base_columns"], base_cols)
+                np.testing.assert_array_equal(
+                    exports["dual_ae"]["score_series"]["scores"],
+                    np.fmax(exports["dual_temporal_ae"]["score_series"]["scores"],
+                            exports["dual_point_ae"]["score_series"]["scores"]),
+                )
 
 
 if __name__ == "__main__":

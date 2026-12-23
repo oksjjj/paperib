@@ -115,6 +115,15 @@ Precision, Recall, FA/day 비교표가 표시됩니다.
 
 자체 AE 4개 모델은 동일한 공통 CLI를 사용한다. `--plmn`과 `--all`은 동시에 지정할 수 없으며, 둘 다 생략하면 논문 대상 목록의 첫 번째 사업자(P0480)를 실행한다. `--eval_test`를 지정하면 VALID와 TEST를 평가하고, 생략하면 VALID만 평가한다.
 
+DualAE는 기본적으로 `M971` 하나를 `timeseries_base`로 사용한다. `--timeseries_base_cols`에 하나 이상의 core feature를 지정하면 지정한 열의 window를 Temporal AE로 복원하고, 나머지 열을 Point AE로 복원한다. Point AE에는 현재 시점의 timeseries_base 전체가 시간 조건과 함께 입력된다.
+
+```bash
+# 여러 feature를 timeseries_base로 지정하는 사용 예시
+.venv/bin/python -m models.dualae.run_plmn --plmn P0480 --timeseries_base_cols M971 M185
+```
+
+`--window` 또는 `--timeseries_base_cols`를 바꾸어 학습하면 기존 DualAE checkpoint와 prediction JSON을 덮어쓰므로 비교 실험 결과는 별도 보관한다.
+
 특정 모델만 논문 대상 10개 사업자 전체에 학습하려면 다음 중 필요한 명령을 실행한다.
 
 ```bash

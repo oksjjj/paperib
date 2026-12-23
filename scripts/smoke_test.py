@@ -139,15 +139,24 @@ def main() -> None:
         cfg = AEConfig(stage1_epochs=1, final_epochs=1)
         device = torch.device("cpu")
         rng = np.random.default_rng(2)
-        m971 = rng.normal(size=40)
-        windows = causal_windows(m971, 12)
-        assert windows.shape == (29, 12)
-        assert np.array_equal(windows[0], m971[:12])
-        assert np.array_equal(windows[-1], m971[-12:])
-        _, tz, _ = fit_branch(windows, np.zeros((29, 2)), 25, cfg, device, "temporal 스모크")
-        _, pz, _ = fit_branch(rng.normal(size=(40, 10)), np.zeros((40, 3)), 32, cfg, device, "point 스모크")
-        z = np.fmax(np.pad(tz, (11, 0), constant_values=np.nan), pz)
-        assert z.shape == (40,) and np.isfinite(z).all()
+        # 단일·복수 timeseries_base에서 window, 조건 차원 및 score 정렬을 검증한다.
+        n, window, n_train, n_features = 40, 12, 36, 11
+        offset = window - 1
+        for k in (1, 2):
+            timeseries_base = rng.normal(size=(n, k))
+            feature_base = rng.normal(size=(n, n_features - k))
+            windows = causal_windows(timeseries_base, window)
+            assert windows.shape == (n - offset, window * k)
+            np.testing.assert_array_equal(windows[0], timeseries_base[:window].reshape(-1))
+            np.testing.assert_array_equal(windows[-1], timeseries_base[-window:].reshape(-1))
+            context = np.zeros((n, 2))
+            point_context = np.column_stack([context, timeseries_base])
+            _, tz, _ = fit_branch(windows, context[offset:], n_train - offset,
+                                  cfg, device, "temporal 스모크")
+            _, pz, _ = fit_branch(feature_base, point_context, n_train,
+                                  cfg, device, "point 스모크")
+            z = np.fmax(np.pad(tz, (offset, 0), constant_values=np.nan), pz)
+            assert z.shape == (n,) and np.isfinite(z).all()
 
     check("DualAE 인과 윈도우와 독립 분기 학습", _dual_forward)
 
