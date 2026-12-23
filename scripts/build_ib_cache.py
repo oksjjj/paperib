@@ -180,6 +180,8 @@ def main() -> None:
             "  python scripts/build_ib_cache.py --force\n"
         ),
     )
+    # action="store_true": --force를 주지 않으면 args.force는 False, 주면 True가 된다.
+    # --force 뒤에 별도의 값은 입력하지 않는다.
     parser.add_argument(
         "--force",
         action="store_true",

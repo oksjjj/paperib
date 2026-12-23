@@ -76,7 +76,10 @@ def add_ae_arguments(parser: argparse.ArgumentParser) -> None:
     # 둘 다 안 주면 논문 대상 목록의 첫 번째 사업자(P0480)를 실행한다.
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--plmn", default=PAPER_PLMNS[0], help="학습할 사업자 (기본값: %(default)s)")
+    # action="store_true": 옵션을 지정하지 않으면 False, 지정하면 True가 된다.
+    # 별도의 값을 입력하지 않는다. --all을 주면 args.all이 True가 된다.
     scope.add_argument("--all", action="store_true", help="논문 대상 사업자 전체를 학습한다")
+    # --eval_test를 주지 않으면 args.eval_test는 False, 주면 True가 된다.
     parser.add_argument(
         "--eval_test",
         action="store_true",

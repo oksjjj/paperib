@@ -68,6 +68,8 @@ def load_evaluation_input(path: Path):
 
 def add_prediction_arguments(parser: argparse.ArgumentParser) -> None:
     scope = parser.add_mutually_exclusive_group(required=True)
+    # action="store_true": --all을 주지 않으면 args.all은 False, 주면 True가 된다.
+    # --all 뒤에 별도의 값은 입력하지 않는다.
     scope.add_argument("--all", action="store_true", help="논문 대상 PLMN 10개를 모두 평가")
     scope.add_argument("--plmn", help="PLMN 하나만 평가")
     parser.add_argument("--models", nargs="+", choices=sorted(MODEL_FILES),

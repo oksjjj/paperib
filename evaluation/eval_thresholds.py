@@ -417,6 +417,8 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     scope = p.add_mutually_exclusive_group(required=True)
+    # action="store_true": --all을 주지 않으면 args.all은 False, 주면 True가 된다.
+    # --all 뒤에 별도의 값은 입력하지 않는다.
     scope.add_argument("--all", action="store_true")
     scope.add_argument("--plmn")
     p.add_argument(

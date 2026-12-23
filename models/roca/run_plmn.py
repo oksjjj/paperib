@@ -402,6 +402,8 @@ def main() -> None:
     p.add_argument("--batch_size", type=int, default=256)
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--nu", type=float, default=0.01)
+    # action="store_true": --no_export를 주지 않으면 args.no_export는 False, 주면 True가 된다.
+    # 별도의 값을 입력하지 않으며, 이 옵션을 지정하면 예측 결과를 저장하지 않는다.
     p.add_argument("--no_export", action="store_true")
     args = p.parse_args()
     train_and_eval(

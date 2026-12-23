@@ -88,6 +88,8 @@ def evaluate_file(path: Path, *, vus_window: int | None = None, reuse_own_metric
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     add_prediction_arguments(p)
+    # action="store_true": 옵션을 지정하지 않으면 False, 지정하면 True가 된다.
+    # --reuse-own-metrics만 입력하면 args.reuse_own_metrics가 True가 된다.
     p.add_argument("--reuse-own-metrics", action="store_true",
                    help="자체 AE를 방금 학습한 경우에만 저장된 동일 조건의 VUS 재사용")
     args = p.parse_args()
