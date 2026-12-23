@@ -10,7 +10,7 @@
       "end": "2026-05-01T01:35:00+00:00",
       "updated_at": "2026-11-29T10:04:17.556475+00:00",
       "reasons": [
-        "attempt_spike"
+        "m971_spike"
       ],
       "fail_metrics": [],
       "note": ""
@@ -64,7 +64,7 @@
       "end": "2026-05-19T17:55:00+00:00",
       "updated_at": "2026-11-29T10:11:24.765217+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -76,7 +76,7 @@
       "end": "2026-06-01T17:35:00+00:00",
       "updated_at": "2026-11-29T09:54:16.654594+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -88,7 +88,7 @@
       "end": "2026-06-08T18:20:00+00:00",
       "updated_at": "2026-11-29T09:54:42.099402+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -100,7 +100,7 @@
       "end": "2026-06-09T20:50:00+00:00",
       "updated_at": "2026-11-29T09:55:27.096164+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -129,7 +129,7 @@
       "end": "2026-06-11T13:55:00+00:00",
       "updated_at": "2026-11-29T09:56:10.165259+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -141,7 +141,7 @@
       "end": "2026-06-14T13:35:00+00:00",
       "updated_at": "2026-11-29T09:56:35.995259+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -167,7 +167,7 @@
       "end": "2026-06-25T12:10:00+00:00",
       "updated_at": "2026-11-29T09:57:37.800085+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -182,7 +182,7 @@
       "end": "2026-06-28T18:10:00+00:00",
       "updated_at": "2026-11-29T09:58:15.995546+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -194,7 +194,7 @@
       "end": "2026-06-30T05:15:00+00:00",
       "updated_at": "2026-11-29T09:58:35.546606+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -206,7 +206,7 @@
       "end": "2026-06-30T06:00:00+00:00",
       "updated_at": "2026-11-29T10:10:52.850472+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -330,7 +330,7 @@
       "end": "2026-07-22T16:30:00+00:00",
       "updated_at": "2026-11-15T11:03:13.127297+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -356,7 +356,7 @@
       "end": "2026-07-29T15:30:00+00:00",
       "updated_at": "2026-11-15T11:03:16.880670+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -368,7 +368,7 @@
       "end": "2026-08-02T13:40:00+00:00",
       "updated_at": "2026-11-15T11:03:20.177036+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -408,7 +408,7 @@
       "end": "2026-08-18T17:35:00+00:00",
       "updated_at": "2026-11-15T11:03:23.622323+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -434,7 +434,7 @@
       "end": "2026-08-25T13:10:00+00:00",
       "updated_at": "2026-11-15T11:03:29.425032+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -447,7 +447,7 @@
       "updated_at": "2026-11-15T11:04:09.817822+00:00",
       "reasons": [
         "fail_surge",
-        "attempt_spike"
+        "m971_spike"
       ],
       "fail_metrics": [
         "M185"
@@ -475,7 +475,7 @@
       "end": "2026-08-28T15:35:00+00:00",
       "updated_at": "2026-11-29T10:08:17.126683+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""

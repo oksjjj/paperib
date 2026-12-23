@@ -10,7 +10,7 @@
       "end": "2026-05-30T05:40:00+00:00",
       "updated_at": "2026-11-29T08:29:47.485260+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -26,7 +26,7 @@
       "end": "2026-05-31T04:05:00+00:00",
       "updated_at": "2026-11-29T08:29:09.326821+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -42,7 +42,7 @@
       "end": "2026-06-01T02:45:00+00:00",
       "updated_at": "2026-11-29T03:31:57.838639+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -58,7 +58,7 @@
       "end": "2026-06-02T02:55:00+00:00",
       "updated_at": "2026-11-29T03:39:54.132903+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -74,7 +74,7 @@
       "end": "2026-06-07T15:35:00+00:00",
       "updated_at": "2026-11-29T03:34:22.106833+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -90,7 +90,7 @@
       "end": "2026-06-08T15:05:00+00:00",
       "updated_at": "2026-11-29T08:17:57.639819+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -105,7 +105,7 @@
       "end": "2026-06-22T11:30:00+00:00",
       "updated_at": "2026-11-29T08:18:38.351276+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -120,7 +120,7 @@
       "end": "2026-06-26T02:20:00+00:00",
       "updated_at": "2026-11-29T08:19:28.413224+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -135,7 +135,7 @@
       "end": "2026-06-28T15:30:00+00:00",
       "updated_at": "2026-11-29T08:21:01.506289+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -153,7 +153,7 @@
       "end": "2026-08-11T12:00:00+00:00",
       "updated_at": "2026-11-15T11:00:22.566752+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [

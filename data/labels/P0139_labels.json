@@ -10,7 +10,7 @@
       "end": "2026-05-01T13:45:00+00:00",
       "updated_at": "2026-11-29T10:15:21.789855+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -22,7 +22,7 @@
       "end": "2026-05-19T17:55:00+00:00",
       "updated_at": "2026-11-29T10:15:58.467977+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -34,7 +34,7 @@
       "end": "2026-05-25T12:20:00+00:00",
       "updated_at": "2026-11-29T10:16:21.331072+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -46,7 +46,7 @@
       "end": "2026-06-01T17:35:00+00:00",
       "updated_at": "2026-11-29T10:16:47.373168+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -58,7 +58,7 @@
       "end": "2026-06-08T18:20:00+00:00",
       "updated_at": "2026-11-29T10:17:11.683578+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -70,7 +70,7 @@
       "end": "2026-06-11T13:55:00+00:00",
       "updated_at": "2026-11-29T10:17:51.867398+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -82,7 +82,7 @@
       "end": "2026-06-14T13:35:00+00:00",
       "updated_at": "2026-11-29T10:18:16.260002+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -94,7 +94,7 @@
       "end": "2026-06-28T18:10:00+00:00",
       "updated_at": "2026-11-29T10:18:45.987984+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -106,7 +106,7 @@
       "end": "2026-06-30T05:15:00+00:00",
       "updated_at": "2026-11-29T10:19:09.134466+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -118,7 +118,7 @@
       "end": "2026-06-30T06:05:00+00:00",
       "updated_at": "2026-11-29T10:19:20.441591+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -130,7 +130,7 @@
       "end": "2026-06-30T11:30:00+00:00",
       "updated_at": "2026-11-29T10:19:30.948657+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -142,7 +142,7 @@
       "end": "2026-06-30T15:05:00+00:00",
       "updated_at": "2026-11-29T10:21:16.433162+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -154,7 +154,7 @@
       "end": "2026-07-22T16:25:00+00:00",
       "updated_at": "2026-11-15T11:04:55.597824+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -180,7 +180,7 @@
       "end": "2026-07-29T15:30:00+00:00",
       "updated_at": "2026-11-15T11:05:26.469795+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -192,7 +192,7 @@
       "end": "2026-08-02T13:35:00+00:00",
       "updated_at": "2026-11-15T11:05:29.653193+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""
@@ -219,7 +219,7 @@
       "end": "2026-08-28T15:35:00+00:00",
       "updated_at": "2026-11-15T11:05:54.461145+00:00",
       "reasons": [
-        "attempt_drop"
+        "m971_drop"
       ],
       "fail_metrics": [],
       "note": ""

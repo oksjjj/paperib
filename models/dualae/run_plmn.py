@@ -29,11 +29,11 @@ DEFAULT_DUALAE_WINDOW = 12
 MIN_TEMPORAL_WINDOW = 2
 
 
-def causal_windows(attempt: np.ndarray, window: int) -> np.ndarray:
+def causal_windows(m971: np.ndarray, window: int) -> np.ndarray:
     """현재 및 과거 M971만 포함하는 stride=1 window. 행 i의 끝은 i+window-1."""
-    if window < MIN_TEMPORAL_WINDOW or len(attempt) < window:
+    if window < MIN_TEMPORAL_WINDOW or len(m971) < window:
         raise ValueError("window 길이가 유효하지 않습니다.")
-    return np.lib.stride_tricks.sliding_window_view(attempt, window).copy()
+    return np.lib.stride_tricks.sliding_window_view(m971, window).copy()
 
 
 def fit_branch(values, conditions, n_train, cfg, device, name):
@@ -62,10 +62,10 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     if window < MIN_TEMPORAL_WINDOW or a - window + 1 < MIN_AE_TRAIN_POINTS:
         raise ValueError("TRAIN에서 충분한 window를 구성할 수 없습니다.")
     values = np.concatenate([prep["train"], prep["valid"], prep["test"]], axis=0)
-    attempt_idx = cols.index("M971")
-    attempt = values[:, attempt_idx]
+    m971_idx = cols.index("M971")
+    m971 = values[:, m971_idx]
     cause_cols = [c for c in cols if c != "M971"]
-    causes = np.delete(values, attempt_idx, axis=1)
+    causes = np.delete(values, m971_idx, axis=1)
     context = time_features(prep["local_times"])
     n = len(values)
 
@@ -73,7 +73,7 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     # TRAIN window는 끝 시점이 TRAIN 안에 있는 것만 사용한다.
     # VALID/TEST 첫 window는 이미 관측한 이전 split의 과거 데이터만 참조한다.
     offset = window - 1
-    windows = causal_windows(attempt, window)
+    windows = causal_windows(m971, window)
     temporal_art, temporal_z, temporal_mse = fit_branch(
         windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
     )
@@ -84,9 +84,9 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     # Point AE: 현재 M971은 복원할 feature가 아니라 알려진 조건이다.
     # M971의 단위가 sin/cos와 크게 다르므로 전체 TRAIN에서만 RobustScaler를 fit한다.
     # 이 조건 scaler는 Stage-1/Final에서 고정하고, Cause scaler는 각 단계에서 새로 fit한다.
-    attempt_scaler = fit_robust_scaler(attempt[:a, None])
-    attempt_scaled = attempt_scaler.transform(attempt[:, None])
-    point_context = np.column_stack([context, attempt_scaled]).astype(np.float32)
+    m971_scaler = fit_robust_scaler(m971[:a, None])
+    m971_scaled = m971_scaler.transform(m971[:, None])
+    point_context = np.column_stack([context, m971_scaled]).astype(np.float32)
     point_art, point_z, point_mse = fit_branch(
         causes, point_context, a, cfg, device, "DualAE Point",
     )
@@ -106,7 +106,7 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
     torch.save({
         "config": asdict(cfg), "window": window, "cause_columns": cause_cols,
         "temporal_artifacts": temporal_art.checkpoint_payload(include_losses=True), "point_artifacts": point_art.checkpoint_payload(include_losses=True),
-        "point_attempt_scaler": attempt_scaler,
+        "point_m971_scaler": m971_scaler,
         "temporal_conditions": ["sin", "cos"],
         "point_conditions": ["sin", "cos", "M971"],
     }, path)

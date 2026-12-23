@@ -13,7 +13,7 @@
 
 본 연구는 anomaly label을 사용하지 않는 contaminated training 환경에서 시간에 따른 정상성의 변화를 자동으로 발견하고, 각 시간 컨텍스트에 적합한 정상 모델을 학습하는 적응형 시간 컨텍스트 기반 이상 탐지 방법을 제안한다. 먼저 학습 데이터의 각 5분 time slot에 대해 여러 날짜의 관측치를 이용하여 median과 MAD 기반의 robust temporal profile을 구성한다. 이후 시간 순서를 유지하는 연속 분할을 적용하여 후보 컨텍스트 수 $K$별 최적 경계를 탐색하고, 학습 데이터만을 이용한 silhouette score를 기준으로 $K$를 선택한다. 각 컨텍스트에서는 AutoEncoder를 이용해 정상 패턴을 모델링하며, 1차 학습 후 높은 reconstruction error를 갖는 학습 샘플을 제거하고 새로운 AutoEncoder를 재학습하는 iterative decontamination을 적용한다.
 
-초기 탐색 단계에서는 전체 feature 집합을 이용하여 여러 TSAD 및 context-aware 모델을 비교하였다. 그러나 전문가가 실제로 anomaly를 판단하는 핵심 운영 지표와 모델이 학습하는 feature 공간이 서로 다를 경우, ground truth가 의미하는 이상과 모델이 탐지하는 이상이 일치하지 않을 수 있다. 이에 최종 실험에서는 전문가 레이블링과 모든 모델 학습에 동일한 11개 core feature를 사용하여 평가 대상을 일치시킨다. 11개 core feature는 validation 성능을 기준으로 선택한 것이 아니라, 접속 시도와 주요 실패/timeout 계열의 사전 operational semantics를 기준으로 고정한다.
+초기 탐색 단계에서는 전체 feature 집합을 이용하여 여러 TSAD 및 context-aware 모델을 비교하였다. 그러나 전문가가 실제로 anomaly를 판단하는 핵심 운영 지표와 모델이 학습하는 feature 공간이 서로 다를 경우, ground truth가 의미하는 이상과 모델이 탐지하는 이상이 일치하지 않을 수 있다. 이에 최종 실험에서는 전문가 레이블링과 모든 모델 학습에 동일한 11개 core feature를 사용하여 평가 대상을 일치시킨다. 11개 core feature는 validation 성능을 기준으로 선택한 것이 아니라, 핵심 운영 지표의 사전 operational semantics를 기준으로 고정한다.
 
 최종 연구에서는 서로 다른 국가의 10개 인바운드 로밍 사업자를 대상으로 동일한 11개 core feature를 이용해 전문가가 operational anomaly interval을 레이블링하고, Global AE, 기존 contaminated-training TSAD, 고정 24시간 모델, 적응형 시간 컨텍스트 모델 및 decontamination ablation을 동일한 평가 프로토콜에서 비교한다. 초기 전체-feature 실험 결과는 연구 방향을 설정한 exploratory evidence로만 사용하며, 최종 성능 수치는 11개 core feature 조건에서 모든 방법을 재실행하여 보고한다.
 
@@ -419,7 +419,7 @@ PR-AUC는 anomaly class를 중심으로 Precision과 Recall 사이의 trade-off�
 
 본 연구는 실제 이동통신사의 inbound roaming 운영 데이터에서 수집된 다변량 통계 시계열을 사용한다. 각 시계열은 5분 간격으로 기록되며, 사업자별 약 37,720개의 timestamp를 포함한다.
 
-원본 데이터에는 총 48개의 관측 feature가 존재하지만, 최종 논문의 레이블링과 모델 학습에는 이 중 **11개의 core feature**만을 사용한다. core feature는 접속 시도량 1개와 주요 signaling 단계 5종에 대한 failure/timeout 지표 10개로 구성된다.
+원본 데이터에는 총 48개의 관측 feature가 존재하지만, 최종 논문의 레이블링과 모델 학습에는 이 중 **11개의 core feature**만을 사용한다. core feature는 전문가가 운영 이상을 판단하는 데 사용하는 비식별화 지표로 구성된다.
 
 기업 데이터의 기밀성을 고려하여 논문에서는 실제 사업자명, PLMN 및 원본 metric ID를 공개하지 않고 각각 `Operator 1`부터 `Operator 10`, `Feature 1` 등의 익명화된 표기를 사용한다.
 
@@ -449,7 +449,7 @@ PR-AUC는 anomaly class를 중심으로 Precision과 Recall 사이의 trade-off�
 
 로 설정한다.
 
-$\mathcal{F}_{core}$는 총 11개 feature로 구성되며, 접속 시도량과 AUC, DNS, Gateway, HSS, Session Management 계열의 failure/timeout counter를 포함한다. 이들은 전문가가 실제 운영 상태를 판단할 때 직접 해석 가능한 핵심 지표들이다.
+$\mathcal{F}_{core}$는 총 11개 feature로 구성되며, 비식별화된 핵심 운영 counter를 포함한다. 이들은 전문가가 실제 운영 상태를 판단할 때 직접 해석 가능한 핵심 지표들이다.
 
 core feature 선택은 P0480 validation 성능이나 anomaly label을 기준으로 최적화하지 않는다. 연구자가 사전에 알고 있는 operational semantics를 기준으로 고정하고, 이후 10개 사업자의 레이블링과 모든 모델 학습에 동일하게 적용한다. 따라서 본 연구에서 평가되는 anomaly는 **11개 core operational feature 공간에서 정의되는 이상**으로 범위를 명시한다.
 
@@ -476,7 +476,7 @@ core feature 선택은 P0480 validation 성능이나 anomaly label을 기준으�
 레이블링 시 다음 요소를 함께 고려한다.
 
 - 성공 또는 수락률의 급격한 저하
-- 접속 시도량의 급락 또는 급증
+- 핵심 운영 지표의 급락 또는 급증
 - 실패 및 timeout 계열 지표의 급증
 - 변화의 지속 시간
 - 주변 시간대의 정상 패턴과의 차이

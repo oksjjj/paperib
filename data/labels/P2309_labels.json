@@ -10,7 +10,7 @@
       "end": "2026-05-04T23:50:00+00:00",
       "updated_at": "2026-11-29T02:11:21.576799+00:00",
       "reasons": [
-        "attempt_spike",
+        "m971_spike",
         "fail_surge"
       ],
       "fail_metrics": [
@@ -84,7 +84,7 @@
       "end": "2026-08-12T04:00:00+00:00",
       "updated_at": "2026-11-28T14:59:27.665992+00:00",
       "reasons": [
-        "attempt_spike"
+        "m971_spike"
       ],
       "fail_metrics": [],
       "note": ""
@@ -111,7 +111,7 @@
       "end": "2026-08-19T02:05:00+00:00",
       "updated_at": "2026-11-28T14:57:50.483827+00:00",
       "reasons": [
-        "attempt_spike"
+        "m971_spike"
       ],
       "fail_metrics": [],
       "note": ""
