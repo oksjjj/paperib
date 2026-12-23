@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 import argparse
 
+from core.features import PAPER_PLMNS
+
 # 기존 실험에서 사용하던 최소 학습 샘플 수와 clean TRAIN 유지 비율.
 MIN_AE_TRAIN_POINTS = 20
 MIN_CLEAN_TRAIN_FRACTION = 0.5
@@ -66,8 +68,22 @@ class ClusterAEConfig(AEConfig):
 
 
 def add_ae_arguments(parser: argparse.ArgumentParser) -> None:
-    """자체 AE 모델의 공통 CLI 기본값은 AEConfig 한 곳에서 관리한다."""
-    # HourAE/ClusterAE/TimeAE 등이 --timezone, --lr 같은 공통 옵션을
+    """자체 AE 모델의 사업자 선택, 평가 범위 및 공통 학습 인자를 등록한다."""
+    # add_mutually_exclusive_group(): 서로 동시에 쓸 수 없는 옵션 묶음을 만든다.
+    #   --plmn P0110         → 한 사업자만 실행
+    #   --all                → 논문 대상 10개 사업자 전부 실행
+    #   --plmn P0110 --all   → argparse가 "not allowed with" 에러를 내고 종료
+    # 둘 다 안 주면 논문 대상 목록의 첫 번째 사업자(P0480)를 실행한다.
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--plmn", default=PAPER_PLMNS[0], help="학습할 사업자 (기본값: %(default)s)")
+    scope.add_argument("--all", action="store_true", help="논문 대상 사업자 전체를 학습한다")
+    parser.add_argument(
+        "--eval_test",
+        action="store_true",
+        help="기본은 validation만 평가한다. 이 옵션을 주면 남겨 둔 test 구간까지 평가한다.",
+    )
+
+    # HourAE/ClusterAE/TimeAE/DualAE가 --timezone, --lr 같은 공통 옵션을
     # 각자 반복해 적지 않도록, AEConfig 필드를 CLI 인자로 자동 등록한다.
     # fields(AEConfig): dataclass 필드 목록 (timezone, stage1_remove_pct, ...).
     # getattr(defaults, name): 그 필드의 기본값.
@@ -78,19 +94,23 @@ def add_ae_arguments(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--" + field.name, type=type(value), default=value)
 
 
+def ae_target_plmns(args: argparse.Namespace) -> tuple[str, ...]:
+    """--all이면 논문 대상 전체, 아니면 선택한 한 사업자를 반환한다."""
+    return PAPER_PLMNS if args.all else (args.plmn,)
+
+
 def ae_config_values(config) -> dict:
     """Namespace 또는 config에서 AE 공통 필드만 추출한다."""
     return {field.name: getattr(config, field.name) for field in fields(AEConfig)}
 
 
-def validate_ae_arguments(parser: argparse.ArgumentParser, config, *, full: bool = True) -> None:
+def validate_ae_arguments(parser: argparse.ArgumentParser, config) -> None:
+    """모든 자체 AE 모델에 동일한 공통 학습 설정 검증을 적용한다."""
     max_remove_pct = 100 * (1 - MIN_CLEAN_TRAIN_FRACTION)
     if not 0 < config.stage1_remove_pct < max_remove_pct:
         parser.error(f"--stage1_remove_pct는 (0, {max_remove_pct:g}) 사이여야 합니다")
     if config.threshold_sigma <= 0:
         parser.error("--threshold_sigma는 0보다 커야 합니다")
-    if not full:
-        return
     if config.hidden_dim < 2:
         parser.error("--hidden_dim은 2 이상이어야 합니다")
     if config.latent_dim < 1 or config.latent_dim >= config.hidden_dim:

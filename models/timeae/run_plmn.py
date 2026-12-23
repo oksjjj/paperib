@@ -13,7 +13,9 @@ from core.data import prepare_unlabeled_base
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import finite_values, prediction_payload, save_prediction
-from models.config import AEConfig, add_ae_arguments, validate_ae_arguments
+from models.config import (
+    AEConfig, add_ae_arguments, ae_config_values, ae_target_plmns, validate_ae_arguments,
+)
 from models.pointae import device_for_run, fit_decontaminated_group, score_grouped_models
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,17 +89,17 @@ def run(plmn, cfg, eval_test=False):
         print(f"{plmn} {name} VUS-PR={payload['metrics']['vus_pr']} | 저장: {out}", flush=True)
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--plmn", default="P0480")
-    p.add_argument("--eval_test", action="store_true")
     # HourAE와 동일한 기본 학습 설정으로 비교한다.
     add_ae_arguments(p)
-    args = vars(p.parse_args())
-    plmn, eval_test = args.pop("plmn"), args.pop("eval_test")
-    cfg = AEConfig(**args)
-    validate_ae_arguments(p, cfg, full=False)
-    run(plmn, cfg, eval_test)
+    args = p.parse_args()
+
+    validate_ae_arguments(p, args)
+    cfg = AEConfig(**ae_config_values(args))
+
+    for plmn in ae_target_plmns(args):
+        run(plmn=plmn, cfg=cfg, eval_test=args.eval_test)
 
 
 if __name__ == "__main__":

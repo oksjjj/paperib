@@ -113,6 +113,19 @@ Precision, Recall, FA/day 비교표가 표시됩니다.
 .venv/bin/python -m models.roca.run_plmn --plmn P0480
 ```
 
+자체 AE 4개 모델은 동일한 공통 CLI를 사용한다. `--plmn`과 `--all`은 동시에 지정할 수 없으며, 둘 다 생략하면 논문 대상 목록의 첫 번째 사업자(P0480)를 실행한다. `--eval_test`를 지정하면 VALID와 TEST를 평가하고, 생략하면 VALID만 평가한다.
+
+특정 모델만 논문 대상 10개 사업자 전체에 학습하려면 다음 중 필요한 명령을 실행한다.
+
+```bash
+.venv/bin/python -m models.hourae.run_plmn --all
+.venv/bin/python -m models.clusterae.run_plmn --all
+.venv/bin/python -m models.timeae.run_plmn --all
+.venv/bin/python -m models.dualae.run_plmn --all
+```
+
+RoCA는 외부 모델의 별도 CLI를 유지하며, `--plmn`으로 한 사업자를 지정한다. 모든 모델을 한꺼번에 실행하는 명령은 아래의 전체 모델 학습 스크립트이다.
+
 ## 전체 모델 학습 및 VALID 평가
 
 ```bash

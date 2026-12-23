@@ -64,7 +64,7 @@ from models.clusterae.context import (
 )
 from models.config import (
     ClusterAEConfig, MIN_CONTEXT_COUNT,
-    add_ae_arguments, ae_config_values, validate_ae_arguments,
+    add_ae_arguments, ae_config_values, ae_target_plmns, validate_ae_arguments,
 )
 
 def context_summary(
@@ -576,8 +576,8 @@ def run(
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
+    add_ae_arguments(p)
     defaults = ClusterAEConfig()
-    p.add_argument("--plmn", default="P0480")
 
     p.add_argument(
         "--k",
@@ -595,13 +595,8 @@ def main() -> None:
         help="median+MAD 대신 median만으로 slot을 분할한다",
     )
 
-    add_ae_arguments(p)
-    p.add_argument(
-        "--eval_test",
-        action="store_true",
-        help="기본은 validation만 평가한다. 이 옵션을 주면 남겨 둔 test 구간까지 평가한다.",
-    )
     args = p.parse_args()
+    validate_ae_arguments(p, args)
 
     # k=0은 자동 선택이고, 하나의 context는 전역 AE이므로 분할이 아니다.
     if args.k < 0 or 0 < args.k < MIN_CONTEXT_COUNT:
@@ -613,8 +608,6 @@ def main() -> None:
     if args.min_segment_slots < 1:
         p.error("--min_segment_slots는 1 이상이어야 합니다")
 
-    validate_ae_arguments(p, args)
-
     # argparse로 받은 실험 설정을 ClusterAEConfig에 전달한다. 실제 모델 학습은 run()에서 시작한다.
     cfg = ClusterAEConfig(
         k=args.k,
@@ -625,11 +618,8 @@ def main() -> None:
         **ae_config_values(args),
     )
 
-    run(
-        plmn=args.plmn,
-        cfg=cfg,
-        eval_test=args.eval_test,
-    )
+    for plmn in ae_target_plmns(args):
+        run(plmn=plmn, cfg=cfg, eval_test=args.eval_test)
 
 
 if __name__ == "__main__":

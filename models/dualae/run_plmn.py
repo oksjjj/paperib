@@ -9,11 +9,14 @@ import numpy as np
 import torch
 
 from core.data import prepare_unlabeled_base
-from core.features import SAMPLE_MINUTES, PAPER_PLMNS, time_features, fit_robust_scaler
+from core.features import SAMPLE_MINUTES, time_features, fit_robust_scaler
 from core.labels import anomaly_mask_for_times, load_labels
 from core.metrics import evaluate_valid, resolve_vus_window
 from core.predictions import finite_values, prediction_payload, save_prediction
-from models.config import AEConfig, MIN_AE_TRAIN_POINTS, add_ae_arguments, validate_ae_arguments
+from models.config import (
+    AEConfig, MIN_AE_TRAIN_POINTS, add_ae_arguments, ae_config_values,
+    ae_target_plmns, validate_ae_arguments,
+)
 from models.pointae import (
     device_for_run, fit_decontaminated_group,
     score_grouped_models,
@@ -157,29 +160,19 @@ def run(plmn: str, cfg: AEConfig, window: int = DEFAULT_DUALAE_WINDOW, eval_test
             print(f"{plmn} {source} VUS-PR={payload['metrics']['vus_pr']} | 저장: {out}", flush=True)
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    # add_mutually_exclusive_group(): 서로 동시에 쓸 수 없는 옵션 묶음을 만든다.
-    #   이 그룹에 넣은 옵션은 명령줄에서 하나만 줄 수 있다.
-    #   --plmn P0110         → 한 사업자만 실행
-    #   --all                → 논문 대상 10개 사업자 전부 실행
-    #   --plmn P0110 --all   → argparse가 "not allowed with" 에러를 내고 종료
-    # 둘 다 안 주면 --plmn 기본값 P0480으로 실행한다.
-    scope = p.add_mutually_exclusive_group()
-    scope.add_argument("--plmn", default="P0480")
-    scope.add_argument("--all", action="store_true")
-    p.add_argument("--window", type=int, default=DEFAULT_DUALAE_WINDOW)
-    p.add_argument("--eval_test", action="store_true")
     add_ae_arguments(p)
-    args = vars(p.parse_args())
-    plmn, all_plmns = args.pop("plmn"), args.pop("all")
-    window, eval_test = args.pop("window"), args.pop("eval_test")
-    cfg = AEConfig(**args)
-    validate_ae_arguments(p, cfg, full=False)
-    if window < MIN_TEMPORAL_WINDOW:
-        p.error("window는 2 이상이어야 합니다.")
-    for target in PAPER_PLMNS if all_plmns else (plmn,):
-        run(target, cfg, window, eval_test)
+    p.add_argument("--window", type=int, default=DEFAULT_DUALAE_WINDOW)
+    args = p.parse_args()
+
+    validate_ae_arguments(p, args)
+    if args.window < MIN_TEMPORAL_WINDOW:
+        p.error(f"--window는 {MIN_TEMPORAL_WINDOW} 이상이어야 합니다")
+    cfg = AEConfig(**ae_config_values(args))
+
+    for plmn in ae_target_plmns(args):
+        run(plmn=plmn, cfg=cfg, window=args.window, eval_test=args.eval_test)
 
 
 if __name__ == "__main__":

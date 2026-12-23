@@ -48,7 +48,9 @@ from models.pointae import (
 )
 
 
-from models.config import AEConfig, add_ae_arguments, ae_config_values, validate_ae_arguments
+from models.config import (
+    AEConfig, add_ae_arguments, ae_config_values, ae_target_plmns, validate_ae_arguments,
+)
 
 def hour_summary(
     artifacts: dict[int, DecontaminatedAEArtifacts],
@@ -397,13 +399,7 @@ def run(
 def main() -> None:
     # CLI 파서를 만들고, -h 도움말 description에 파일 맨 위 docstring(__doc__)을 넣는다.
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--plmn", default="P0480")
     add_ae_arguments(p)
-    p.add_argument(
-        "--eval_test",
-        action="store_true",
-        help="기본은 validation만 평가한다. 이 옵션을 주면 남겨 둔 test 구간까지 평가한다.",
-    )
     args = p.parse_args()
 
     validate_ae_arguments(p, args)
@@ -411,11 +407,8 @@ def main() -> None:
     # argparse로 받은 실험 설정을 AEConfig에 전달한다. 실제 모델 학습은 run()에서 시작한다.
     cfg = AEConfig(**ae_config_values(args))
 
-    run(
-        plmn=args.plmn,
-        cfg=cfg,
-        eval_test=args.eval_test,
-    )
+    for plmn in ae_target_plmns(args):
+        run(plmn=plmn, cfg=cfg, eval_test=args.eval_test)
 
 
 if __name__ == "__main__":

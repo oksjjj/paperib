@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+from contextlib import redirect_stderr
+import io
 from dataclasses import asdict
 import json
 import tempfile
@@ -15,9 +17,12 @@ import numpy as np
 import pandas as pd
 
 from core import cache, data, labels, metrics, predictions
-from core.features import SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
+from core.features import PAPER_PLMNS, SLOTS_PER_HOUR, SLOTS_PER_DAY, local_slot_ids, time_features
 from models.clusterae.context import fit_context_segmentation, slot_label
-from models.config import AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT, add_ae_arguments, ae_config_values
+from models.config import (
+    AEConfig, ClusterAEConfig, MIN_CONTEXT_COUNT, add_ae_arguments,
+    ae_config_values, ae_target_plmns, validate_ae_arguments,
+)
 from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
 from scripts import run_all_models
 
@@ -457,8 +462,102 @@ class CommonRegression(unittest.TestCase):
     def test_cli_defaults(self):
         parser = argparse.ArgumentParser()
         add_ae_arguments(parser)
-        self.assertEqual(AEConfig(**ae_config_values(parser.parse_args([]))), AEConfig())
+        args = parser.parse_args([])
+        self.assertEqual(AEConfig(**ae_config_values(args)), AEConfig())
+        self.assertEqual(ae_target_plmns(args), (PAPER_PLMNS[0],))
+        self.assertFalse(args.eval_test)
         self.assertEqual(parser.parse_args(["--stage1_epochs", "7"]).stage1_epochs, 7)
+        self.assertEqual(ae_target_plmns(parser.parse_args(["--all"])), PAPER_PLMNS)
+        self.assertEqual(ae_target_plmns(parser.parse_args(["--plmn", "P0110"])), ("P0110",))
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parser.parse_args(["--plmn", "P0110", "--all"])
+
+    def _runner_cli(self, name):
+        # 실제 runner의 main()만 실행한다. torch 및 실제 데이터가 없어도
+        # argparse, config 생성, 사업자별 run() 호출을 검사할 수 있다.
+        path = Path(__file__).resolve().parents[1] / "models" / name / "run_plmn.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        main = next(node for node in tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == "main")
+        run = Mock()
+        namespace = {
+            "__doc__": ast.get_docstring(tree),
+            "argparse": argparse,
+            "AEConfig": AEConfig,
+            "ClusterAEConfig": ClusterAEConfig,
+            "MIN_CONTEXT_COUNT": MIN_CONTEXT_COUNT,
+            "add_ae_arguments": add_ae_arguments,
+            "ae_config_values": ae_config_values,
+            "ae_target_plmns": ae_target_plmns,
+            "validate_ae_arguments": validate_ae_arguments,
+            "run": run,
+        }
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id in (
+                        "DEFAULT_DUALAE_WINDOW", "MIN_TEMPORAL_WINDOW",
+                    ):
+                        namespace[target.id] = ast.literal_eval(node.value)
+        exec(compile(ast.Module(body=[main], type_ignores=[]), str(path), "exec"), namespace)
+        return namespace["main"], run
+
+    def test_own_model_cli_scope_and_config(self):
+        for name in ("hourae", "clusterae", "timeae", "dualae"):
+            main, run = self._runner_cli(name)
+            for flags, targets, eval_test in (
+                ([], (PAPER_PLMNS[0],), False),
+                (["--plmn", "P0110"], ("P0110",), False),
+                (["--all", "--eval_test"], PAPER_PLMNS, True),
+            ):
+                with self.subTest(model=name, flags=flags):
+                    run.reset_mock()
+                    with patch("sys.argv", [name, *flags, "--stage1_epochs", "7"]):
+                        main()
+                    self.assertEqual([c.kwargs["plmn"] for c in run.call_args_list], list(targets))
+                    for c in run.call_args_list:
+                        self.assertEqual(c.kwargs["eval_test"], eval_test)
+                        cfg_type = ClusterAEConfig if name == "clusterae" else AEConfig
+                        self.assertEqual(c.kwargs["cfg"], cfg_type(stage1_epochs=7))
+
+    def test_own_model_cli_validation(self):
+        invalid = (
+            ["--all", "--plmn", "P0110"],
+            ["--stage1_remove_pct", "0"],
+            ["--threshold_sigma", "0"],
+            ["--hidden_dim", "1"],
+            ["--latent_dim", "32"],
+            ["--stage1_epochs", "0"],
+            ["--final_epochs", "0"],
+            ["--batch_size", "0"],
+            ["--lr", "0"],
+        )
+        for name in ("hourae", "clusterae", "timeae", "dualae"):
+            main, run = self._runner_cli(name)
+            for flags in invalid:
+                with self.subTest(model=name, flags=flags):
+                    with patch("sys.argv", [name, *flags]), redirect_stderr(io.StringIO()), \
+                            self.assertRaises(SystemExit) as error:
+                        main()
+                    self.assertEqual(error.exception.code, 2)
+                    run.assert_not_called()
+
+    def test_own_model_specific_cli(self):
+        main, run = self._runner_cli("clusterae")
+        with patch("sys.argv", ["clusterae", "--k", "4", "--median_only_profile"]):
+            main()
+        self.assertEqual(run.call_args.kwargs["cfg"], ClusterAEConfig(k=4, profile_use_mad=False))
+        main, run = self._runner_cli("dualae")
+        with patch("sys.argv", ["dualae", "--window", "6"]):
+            main()
+        self.assertEqual(run.call_args.kwargs["window"], 6)
+        for name, flags in (("clusterae", ["--k", "1"]), ("dualae", ["--window", "1"])):
+            main, run = self._runner_cli(name)
+            with self.subTest(model=name):
+                with patch("sys.argv", [name, *flags]), redirect_stderr(io.StringIO()), \
+                        self.assertRaises(SystemExit):
+                    main()
+                run.assert_not_called()
 
 
 if __name__ == "__main__":
