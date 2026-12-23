@@ -76,7 +76,7 @@ def _build_all_caches(
     if not csv_files:
         raise FileNotFoundError(f"CSV 파일이 없습니다: {str(DATA_DIR.resolve())}")
 
-    # parts: PLMN별 DataFrame 조각 목록, m971_sum: PLMN별 Attach 시도 횟수 누적합.
+    # parts: PLMN별 DataFrame 조각 목록, m971_sum: PLMN별 M971 누적합.
     # defaultdict는 새로운 PLMN에 각각 빈 리스트와 0을 자동으로 할당한다.
     parts: dict[str, list[pd.DataFrame]] = defaultdict(list)
     m971_sum: dict[str, int] = defaultdict(int)

@@ -1950,8 +1950,8 @@ def model_overlays_for_plot(
 
 
 LABEL_REASON_DEFS: list[tuple[str, str]] = [
-    ("attempt_drop", "M971 급락"),
-    ("attempt_spike", "M971 급증"),
+    ("m971_drop", "M971 급락"),
+    ("m971_spike", "M971 급증"),
     ("fail_surge", "FAIL/TO 등 실패·타임아웃 폭증"),
 ]
 LABEL_REASON_CODES = frozenset(code for code, _ in LABEL_REASON_DEFS)
@@ -2218,19 +2218,19 @@ def format_metric_value(
     value: float,
     *,
     metric: str | None = None,
-    attempt: float | None = None,
+    m971: float | None = None,
 ) -> str:
     """metric 값을 보기 좋게 포맷하고 가능한 경우 M971 대비 비율도 함께 표시한다."""
     base = f"{round(float(value)):,}"
-    if attempt is None:
+    if m971 is None:
         return base
     try:
-        att = float(attempt)
+        m971_value = float(m971)
     except (TypeError, ValueError):
         return base
-    if not (att == att) or att == 0:  # NaN 또는 0이면 제외
+    if not (m971_value == m971_value) or m971_value == 0:  # NaN 또는 0이면 제외
         return base
-    return f"{base} ({float(value) / att * 100.0:.1f}%)"
+    return f"{base} ({float(value) / m971_value * 100.0:.1f}%)"
 
 
 # 아래 설정은 '이 시점 특성값' 패널에서 순위·이름·값을 강조할 feature에 사용한다.
@@ -2244,16 +2244,16 @@ HOVER_ORANGE_METRICS = frozenset({"M874", "M185", "M965", "M843", "M419"})
 HOVER_RANKED_MAX_FRAC = 0.45
 
 
-def _row_attempt(row: pd.Series) -> float | None:
+def _row_m971(row: pd.Series) -> float | None:
     if M971_COL not in row.index:
         return None
     try:
-        att = float(row[M971_COL])
+        m971_value = float(row[M971_COL])
     except (TypeError, ValueError):
         return None
-    if not (att == att):
+    if not (m971_value == m971_value):
         return None
-    return att
+    return m971_value
 
 
 def _should_embed_ranked_hover(
@@ -2298,7 +2298,7 @@ def _ranked_hover_texts_matrix(
         if use_cols
         else np.zeros((n, 0), dtype=np.float64)
     )
-    attempt_vals = (
+    m971_vals = (
         view[M971_COL].to_numpy(dtype=np.float64, copy=False)[idx]
         if M971_COL in view.columns
         else None
@@ -2336,13 +2336,13 @@ def _ranked_hover_texts_matrix(
         pairs.sort(key=lambda p: p[1], reverse=True)
         total = len(pairs)
         shown = pairs if top_n is None else pairs[:top_n]
-        att = float(attempt_vals[i]) if attempt_vals is not None else None
-        if att is not None and not (att == att):
-            att = None
+        m971_value = float(m971_vals[i]) if m971_vals is not None else None
+        if m971_value is not None and not (m971_value == m971_value):
+            m971_value = None
         lines = []
         for lab, v, mid in shown:
             lines.append(
-                f"{lab}={format_metric_value(v, metric=mid, attempt=att)}"
+                f"{lab}={format_metric_value(v, metric=mid, m971=m971_value)}"
             )
         if top_n is not None and total > top_n:
             lines.append(f"... 외 {total - top_n}개")
@@ -2486,7 +2486,7 @@ def ranked_hover_html(
                 i=i,
                 label=display_metric(name),
                 val=format_metric_value(
-                    val, metric=name, attempt=_row_attempt(row)
+                    val, metric=name, m971=_row_m971(row)
                 ),
             )
         )
