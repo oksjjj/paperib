@@ -148,7 +148,17 @@ def run(
         windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
         model_factory=partial(LSTMWindowAutoEncoder, window=window),
     )
-    # 원래 point 시간축으로 정렬한다. 처음 W-1개는 window가 없으므로 NaN이다.
+    # Temporal AE는 완성된 window마다 z-score와 MSE를 하나씩 반환한다.
+    # 첫 window는 원본의 0~W-1번 시점으로 구성되며, 첫 score는 끝 시점(W-1번)에 대응한다.
+    # 따라서 score 배열의 길이는 N-W+1이고, 원본 시간축(N개 시점)과 맞추려면
+    # 앞쪽에 offset=W-1개의 빈 값을 추가해야 한다.
+    # np.pad(array, (before, after), constant_values=값): 1차원 배열의 앞과 뒤에
+    # 지정한 개수만큼 값을 추가한다. 기본 mode="constant"는 지정된 상수로 채운다.
+    # (offset, 0)은 앞에 offset개를 추가하고 뒤에는 아무것도 추가하지 않는다는 뜻이다.
+    # 예: N=5, W=3이면 offset=2이고, score=[0.2, 0.5, 0.8]에서
+    #   np.pad(score, (2, 0), constant_values=np.nan) → [NaN, NaN, 0.2, 0.5, 0.8].
+    # 처음 W-1개 시점은 완성된 window가 없어 score를 계산할 수 없으므로 NaN으로 둔다.
+    # z-score와 원래 복원오차 MSE 모두 같은 방식으로 정렬한다.
     temporal_z = np.pad(temporal_z, (offset, 0), constant_values=np.nan)
     temporal_mse = np.pad(temporal_mse, (offset, 0), constant_values=np.nan)
 
