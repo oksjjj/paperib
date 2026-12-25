@@ -105,7 +105,11 @@ def run(
 
     # Temporal AE: window 끝 시점의 sin/cos를 조건으로 사용한다.
     # TRAIN window는 끝 시점이 TRAIN 안에 있는 것만 사용한다.
-    # VALID/TEST 첫 window는 이미 관측한 이전 split의 과거 데이터만 참조한다.
+    # VALID/TEST가 시작되더라도 window를 새로 시작하지 않고 이전 구간의
+    # 관측값을 이어서 사용한다.
+    # 예: window=3이면 VALID 첫 시점의 window는
+    # TRAIN 마지막 2개 시점과 VALID 첫 시점으로 구성된다.
+    # 현재 시점 이후의 미래 데이터는 포함하지 않는다.
     offset = window - 1
     windows = causal_windows(timeseries_base, window)
     temporal_art, temporal_z, temporal_mse = fit_branch(
