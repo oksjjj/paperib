@@ -56,17 +56,29 @@ def causal_windows(timeseries_base: np.ndarray, window: int) -> np.ndarray:
         raise ValueError("timeseries_base는 feature가 하나 이상인 2차원 배열이어야 합니다.")
     if window < MIN_TEMPORAL_WINDOW or len(timeseries_base) < window:
         raise ValueError("window 길이가 유효하지 않습니다.")
-    # np.lib.stride_tricks.sliding_window_view(): 배열 위에서 길이 W의 window를
-    # 한 칸씩 이동하며 겹치는 구간을 생성하는 NumPy 함수이다.
-    # 원본 데이터를 window마다 복사하지 않고 같은 메모리를 참조하는 view를 반환한다.
-    # timeseries_base의 shape은 (N, K)이며, axis=0은 행(시간축) 방향으로만
-    # window를 이동한다는 뜻이다. N개 시점에서 길이 W의 window는 N-W+1개이다.
-    # 반환 shape: (N-W+1, K, W). 각 window 안에서 feature별로 W개 시점이 묶인다.
-    # 예: [[1, 10], [2, 20], [3, 30]], W=2
-    #   → [[[1, 2], [10, 20]], [[2, 3], [20, 30]]] (shape: 2, 2, 2).
+    # np.lib.stride_tricks.sliding_window_view(): 길이 W의 window를 한 칸씩
+    # 이동하며 겹치는 구간을 생성한다. 데이터를 복사하지 않고 view를 반환한다.
+    # timeseries_base의 shape은 (N, K)이다. N은 시점 수, K는 feature 수이다.
+    # axis=0은 시간축(행) 방향으로만 window를 생성한다는 뜻이다.
+    # 반환 shape: (N-W+1, K, W)
+    #   axis 0: window 번호 (N-W+1개)
+    #   axis 1: feature 번호 (K개)
+    #   axis 2: window 내부의 시점 번호 (W개)
+    # 예: N=6, K=2, W=3인 입력
+    #   [[1, 10], [2, 20], [3, 30], [4, 40], [5, 50], [6, 60]]
+    #   → windows.shape = (4, 2, 3)
+    #   → windows[0] = [[1, 2, 3], [10, 20, 30]] (feature별 시점 배열)
     windows = np.lib.stride_tricks.sliding_window_view(timeseries_base, window, axis=0)
-    # (window 개수, W, K)로 바꾼 뒤 오래된 시점부터 feature 순서대로 펼친다.
-    # 예: [[1, 10], [2, 20], [3, 30]], W=2 → [[1, 10, 2, 20], [2, 20, 3, 30]].
+    # transpose(0, 2, 1): axis 0은 유지하고 axis 1과 axis 2의 순서를 바꾼다.
+    #   (N-W+1, K, W) → (N-W+1, W, K)
+    #   예: (4, 2, 3) → (4, 3, 2)
+    #   첫 window: [[1, 2, 3], [10, 20, 30]] → [[1, 10], [2, 20], [3, 30]]
+    #   이제 각 시점의 K개 feature가 함께 묶이고 오래된 시점부터 정렬된다.
+    # reshape(len(windows), -1): window 개수는 유지하고 나머지 두 축을 펼친다.
+    # -1은 NumPy가 남은 차원 W*K를 자동으로 계산한다는 뜻이다.
+    #   (N-W+1, W, K) → (N-W+1, W*K), 예: (4, 3, 2) → (4, 6)
+    #   첫 window: [[1, 10], [2, 20], [3, 30]] → [1, 10, 2, 20, 3, 30]
+    # .copy(): 원본 배열과 메모리를 공유하지 않는 독립적인 입력 배열을 반환한다.
     return windows.transpose(0, 2, 1).reshape(len(windows), -1).copy()
 
 
