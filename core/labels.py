@@ -38,6 +38,10 @@ def load_labels(plmn: str) -> dict[str, Any]:
         return empty_label_doc(plmn)
     with path.open(encoding="utf-8") as f:
         doc = json.load(f)
+    # dict.setdefault(key, default): key가 없으면 default 값을 추가하고,
+    # 이미 key가 있으면 기존 값을 그대로 유지한다(기존 값이 None인 경우에도 유지한다).
+    # 예: plmn이 없으면 인자로 받은 plmn을 넣고, labels가 없으면 빈 리스트를 넣는다.
+    # 반환값은 해당 key의 값이지만, 여기서는 doc에 필요한 기본 항목을 보완하는 용도로 사용한다.
     doc.setdefault("plmn", plmn)
     doc.setdefault("labels", [])
     return doc
