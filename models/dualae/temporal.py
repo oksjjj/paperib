@@ -38,9 +38,20 @@ class LSTMWindowAutoEncoder(nn.Module):
         sequence = x[:, :self.n_features].reshape(x.shape[0], self.window, self.features_per_step)
         conditions = x[:, self.n_features:]
 
-        # 기존 Temporal AE와 동일하게 window 끝 시점의 sin/cos만 조건으로 사용한다.
-        # unsqueeze(1): (B,C) → (B,1,C), expand: 동일한 조건을 W개 시점에 제공한다.
+        # run_plmn.py에서 context[offset:]를 전달하므로 conditions에는 각 window의
+        # 끝 시점에 해당하는 sin/cos만 들어 있다. shape은 (B,C), C=2이다.
+        # sequence의 shape은 (B,W,K)이므로 조건에도 W개의 시점 축이 필요하다.
+        # unsqueeze(1): axis 1에 크기가 1인 시간축을 추가한다. (B,C) → (B,1,C).
+        # expand(-1, self.window, -1): -1은 그 축의 기존 크기를 그대로 유지한다는 뜻이다.
+        # batch 축(B)과 조건 축(C)은 유지하고 시간축만 1에서 W로 확장한다.
+        # (B,1,C) → (B,W,C). 동일한 끝 시점 조건을 모든 시점에 제공하며 데이터를 복사하지 않는다.
+        # 예: B=1, W=3이고 끝 시점 조건이 [0.6, 0.8]이면
+        #   [[0.6, 0.8]] → [[[0.6, 0.8]]] → [[[0.6, 0.8], [0.6, 0.8], [0.6, 0.8]]].
         step_conditions = conditions.unsqueeze(1).expand(-1, self.window, -1)
+        # torch.cat(..., dim=-1): 마지막 축(feature/조건 방향)으로 두 배열을 연결한다.
+        # (B,W,K) + (B,W,C) → (B,W,K+C). 각 시점의 feature 뒤에 동일한 조건을 붙인다.
+        # 예: 첫 window의 feature가 [[1], [2], [3]]이면
+        #   encoder_input[0] = [[1, 0.6, 0.8], [2, 0.6, 0.8], [3, 0.6, 0.8]].
         encoder_input = torch.cat((sequence, step_conditions), dim=-1)
 
         # LSTM 반환값: 전체 시점의 출력과 (마지막 hidden state, 마지막 cell state).
