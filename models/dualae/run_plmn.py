@@ -176,6 +176,15 @@ def run(
     # 두 branch의 clean TRAIN 기준 z-score 중 큰 값을 사용한다.
     # z>threshold의 OR와 동일하며, 통합 score를 별도로 재표준화하지 않는다.
     # Temporal warm-up 동안은 Point score만 존재한다.
+    #
+    # np.fmax(a, b): 같은 위치끼리 비교해 더 큰 값을 고른다. 결과는 a, b와 같은 shape.
+    #   np.maximum과 달리, 한쪽이 NaN이면 NaN이 아닌 쪽 값을 쓴다.
+    #   예: temporal_z = [NaN, NaN, 1.2, 4.0]
+    #       point_z    = [0.5, 2.1, 3.0, 1.1]
+    #       np.fmax    → [0.5, 2.1, 3.0, 4.0]
+    #   앞의 두 시점은 Temporal window가 아직 안 채워져 NaN이므로 Point 점수만 남는다.
+    #   np.maximum이었다면 그 자리가 NaN이 되어 warm-up 구간 점수가 사라진다.
+    # 둘 다 NaN이면 결과도 NaN이다.
     combined_z = np.fmax(temporal_z, point_z)
     threshold = float(cfg.threshold_sigma)
     # path = 저장할 파일. 예: models/dualae/model/P2291/dual_ae.pt
