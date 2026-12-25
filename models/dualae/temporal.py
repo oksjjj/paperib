@@ -59,12 +59,30 @@ class LSTMWindowAutoEncoder(nn.Module):
         _, (h_n, _) = self.encoder(encoder_input)
         z = self.to_latent(h_n[-1])
 
-        # Decoder는 latent와 조건만 받는다. 원본 복원 대상은 직접 제공하지 않는다.
-        # 같은 latent/조건을 W개 시점에 반복 입력하되 LSTM hidden state는 시간순으로 갱신된다.
+        # z는 Encoder가 window 전체를 압축한 latent vector이다. shape: (B,L).
+        # L은 latent_dim, conditions는 window 끝 시점의 sin/cos이다. shape: (B,C).
+        # Decoder는 원본 sequence 대신 z와 시각 조건을 이용하여 window를 복원한다.
+        # torch.cat((z, conditions), dim=1): 같은 window의 latent 뒤에 조건을 붙인다.
+        # (B,L) + (B,C) → (B,L+C). batch 크기 B는 변하지 않는다.
+        # 예: B=1, L=3, C=2인 경우
+        #   z = [[0.2, 0.4, 0.1]], conditions = [[0.6, 0.8]]
+        #   → [[0.2, 0.4, 0.1, 0.6, 0.8]] (shape: 1, 5).
+        # unsqueeze(1): LSTM에 전달할 시간축을 추가한다. (B,L+C) → (B,1,L+C).
         decoder_input = torch.cat((z, conditions), dim=1).unsqueeze(1)
+        # expand(-1, self.window, -1): batch와 feature 축은 유지하고 시간축만 W로 확장한다.
+        # (B,1,L+C) → (B,W,L+C). W=3이면 첫 window의 입력은 다음과 같다.
+        #   [[0.2, 0.4, 0.1, 0.6, 0.8],
+        #    [0.2, 0.4, 0.1, 0.6, 0.8],
+        #    [0.2, 0.4, 0.1, 0.6, 0.8]]
+        # contiguous(): expand로 만든 view를 필요할 경우 연속된 메모리에 배치한다.
         decoder_input = decoder_input.expand(-1, self.window, -1).contiguous()
+        # Decoder는 매 시점에 같은 latent/조건을 입력받지만 이전 hidden/cell state를
+        # 이용해 상태를 갱신하므로 시점별로 서로 다른 출력을 생성할 수 있다.
+        # decoded: (B,W,H), H=hidden_dim. 반환된 마지막 hidden/cell state는 사용하지 않는다.
         decoded, _ = self.decoder(decoder_input)
-        recon = self.output(decoded)  # (B, W, K)
+        # self.output은 각 시점의 H차원 hidden state를 K개 복원 대상 feature로 변환한다.
+        # (B,W,H) → (B,W,K). 시간축 W는 그대로 유지한다.
+        recon = self.output(decoded)
 
         # 공통 MSE 계산 형식 (B, W*K)으로 되돌린다. 시간 순서는 유지된다.
         return recon.reshape(x.shape[0], self.n_features)
