@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import ast
 from contextlib import redirect_stderr
+from functools import partial
 import io
 from dataclasses import asdict
 import json
@@ -572,15 +573,16 @@ class CommonRegression(unittest.TestCase):
         # torch 없이 실제 runner의 입력 분리, window 구성 및 run()을 검사한다.
         path = Path(__file__).resolve().parents[1] / "models/dualae/run_plmn.py"
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        names = ("resolve_base_columns", "causal_windows", "run")
+        names = ("resolve_base_columns", "causal_windows", "fit_branch", "run")
         constants = ("MIN_TEMPORAL_WINDOW", "DEFAULT_DUALAE_WINDOW",
                      "DEFAULT_TIMESERIES_BASE_COLUMNS")
         nodes = [node for node in tree.body
-                 if (isinstance(node, ast.FunctionDef) and node.name in names)
+                 if (isinstance(node, ast.FunctionDef) and node.name in names
+                     and node.name not in dependencies)
                  or (isinstance(node, ast.Assign) and any(
                      isinstance(t, ast.Name) and t.id in constants
                      for t in node.targets))]
-        namespace = {"np": np, "AEConfig": AEConfig, **dependencies}
+        namespace = {"np": np, "AEConfig": AEConfig, "PointAutoEncoder": Mock(), **dependencies}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
         return namespace
 
@@ -598,18 +600,37 @@ class CommonRegression(unittest.TestCase):
 
         # K=1: 기존 1차원 시계열 window와 값과 순서가 정확히 같다.
         series = np.arange(5)
-        np.testing.assert_array_equal(windows(series[:, None], 3),
+        np.testing.assert_array_equal(windows(series[:, None], 3)[:, :, 0],
                                       np.lib.stride_tricks.sliding_window_view(series, 3))
-        # K=2: 오래된 시점부터 각 시점의 K개 feature를 연결한다.
+        # K=2: LSTM이 시간축을 직접 처리하도록 (window 개수,W,K)로 유지한다.
         multi = np.column_stack([series, 10 * series])
         np.testing.assert_array_equal(windows(multi, 3), [
-            [0, 0, 1, 10, 2, 20],
-            [1, 10, 2, 20, 3, 30],
-            [2, 20, 3, 30, 4, 40],
+            [[0, 0], [1, 10], [2, 20]],
+            [[1, 10], [2, 20], [3, 30]],
+            [[2, 20], [3, 30], [4, 40]],
         ])
         for values, window in ((series, 3), (np.empty((5, 0)), 3), (multi, 1), (multi, 6)):
             with self.subTest(shape=values.shape, window=window), self.assertRaises(ValueError):
                 windows(values, window)
+
+    def test_dualae_fit_branch_shares_common_pipeline(self):
+        # LSTM window는 scaler에서만 펼치며, 같은 model_factory로 학습·추론한다.
+        windows = np.arange(24, dtype=float).reshape(4, 3, 2)
+        context = np.zeros((4, 2))
+        factory = Mock()
+        art = Mock(n_train=3, n_removed=0, final_final_loss=0.1)
+        fit = Mock(return_value=art)
+        score = Mock(return_value=(np.zeros(4), np.zeros(4)))
+        namespace = self._dual_runner_namespace(
+            fit_decontaminated_group=fit, score_grouped_models=score)
+        namespace["fit_branch"](windows, context, 3, AEConfig(), "cpu", "test",
+                                model_factory=factory)
+        np.testing.assert_array_equal(fit.call_args.args[0], windows[:3].reshape(3, 6))
+        np.testing.assert_array_equal(score.call_args.args[0], windows.reshape(4, 6))
+        np.testing.assert_array_equal(fit.call_args.kwargs["time_features"], context[:3])
+        self.assertIs(fit.call_args.kwargs["model_factory"], factory)
+        self.assertIs(score.call_args.kwargs["model_factory"], factory)
+        self.assertEqual(score.call_args.kwargs["n_features"], 6)
 
 
     def test_dualae_run_base_inputs_and_metadata(self):
@@ -622,7 +643,7 @@ class CommonRegression(unittest.TestCase):
                 "test": values[b:], "times": times, "local_times": times,
                 "train_end": a, "valid_end": b, "split": {}}
 
-        def branch(x, conditions, n_train, cfg, device, name):
+        def branch(x, conditions, n_train, cfg, device, name, **kwargs):
             art = Mock(n_train=n_train, n_removed=0, final_score_mean=0., final_score_std=1.)
             score = np.arange(len(x), dtype=float)
             return art, score, score
@@ -634,10 +655,12 @@ class CommonRegression(unittest.TestCase):
         for selected in (None, ["M855", "M971"]):
             with self.subTest(selected=selected), tempfile.TemporaryDirectory() as folder:
                 fit = Mock(side_effect=branch)
+                lstm = Mock()
                 checkpoint = Mock()
                 save = Mock(return_value="test.json")
                 namespace = self._dual_runner_namespace(
                     ROOT=Path(folder), torch=Mock(save=checkpoint), asdict=asdict,
+                    partial=partial, LSTMWindowAutoEncoder=lstm,
                     MIN_AE_TRAIN_POINTS=MIN_AE_TRAIN_POINTS, SAMPLE_MINUTES=SAMPLE_MINUTES,
                     device_for_run=lambda: "cpu", prepare_unlabeled_base=lambda *_: prep,
                     time_features=time_features, fit_robust_scaler=fit_robust_scaler,
@@ -657,8 +680,12 @@ class CommonRegression(unittest.TestCase):
                 tx, tc, t_train = fit.call_args_list[0].args[:3]
                 px, pc, p_train = fit.call_args_list[1].args[:3]
                 self.assertEqual(fit.call_count, 2)
+                temporal_factory = fit.call_args_list[0].kwargs['model_factory']
+                self.assertIs(temporal_factory.func, lstm)
+                self.assertEqual(temporal_factory.keywords, {'window': window})
+                self.assertNotIn('model_factory', fit.call_args_list[1].kwargs)
                 np.testing.assert_array_equal(tx, np.stack([
-                    base[i:i+window].reshape(-1) for i in range(n-window+1)
+                    base[i:i+window] for i in range(n-window+1)
                 ]))
                 np.testing.assert_array_equal(tc, context[window-1:])
                 self.assertEqual(t_train, a-window+1)
@@ -669,6 +696,8 @@ class CommonRegression(unittest.TestCase):
                 np.testing.assert_array_equal(pc, expected_context)
                 self.assertEqual(p_train, a)
                 saved = checkpoint.call_args.args[0]
+                self.assertEqual(saved["temporal_architecture"], "LSTM")
+                self.assertEqual(saved["point_architecture"], "MLP")
                 self.assertEqual(saved["timeseries_base_columns"], base_cols)
                 self.assertEqual(saved["feature_base_columns"], other_cols)
                 self.assertEqual(saved["point_conditions"], ["sin", "cos", *base_cols])
@@ -680,6 +709,7 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(exports["dual_point_ae"]["training"]["condition_columns"],
                                  ["sin", "cos", *base_cols])
                 self.assertEqual(exports["dual_ae"]["training"]["timeseries_base_columns"], base_cols)
+                self.assertEqual(exports["dual_ae"]["training"]["temporal_architecture"], "LSTM")
                 np.testing.assert_array_equal(
                     exports["dual_ae"]["score_series"]["scores"],
                     np.fmax(exports["dual_temporal_ae"]["score_series"]["scores"],

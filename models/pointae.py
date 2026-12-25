@@ -1,10 +1,10 @@
-"""HourAE와 ClusterAE가 공유하는 point-wise AutoEncoder 및 학습 유틸리티."""
+"""자체 AE 모델이 공유하는 PointAutoEncoder 및 학습·추론 유틸리티."""
 
 from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import torch
@@ -64,7 +64,7 @@ def device_for_run() -> torch.device:
     return torch.device("cpu")
 
 
-def train_point_autoencoder(
+def train_autoencoder(
     x_scaled: np.ndarray,
     *,
     n_features: int,
@@ -72,10 +72,13 @@ def train_point_autoencoder(
     epochs: int,
     device: torch.device,
     seed: int,
-) -> tuple[PointAutoEncoder, list[float]]:
-    """정규화된 (N,F) point 배열로 공통 PointAutoEncoder를 학습한다."""
+    model_factory: Callable[..., nn.Module] = PointAutoEncoder,
+) -> tuple[nn.Module, list[float]]:
+    """정규화된 복원 대상과 조건 배열로 지정된 AE를 학습한다."""
     set_seed(seed)
-    model = PointAutoEncoder(
+    # 기본값은 PointAutoEncoder이며, DualAE Temporal은 LSTM 생성 함수를 전달한다.
+    # 입력·출력의 공통 형식은 유지하여 optimizer, loss 및 학습 루프를 공유한다.
+    model = model_factory(
         n_features=n_features,
         hidden_dim=int(cfg.hidden_dim),
         latent_dim=int(cfg.latent_dim),
@@ -125,7 +128,7 @@ def reconstruction_mse(
     batch_size: int,
     device: torch.device,
 ) -> np.ndarray:
-    """입력 순서를 유지하면서 시점별 feature 평균 reconstruction MSE를 계산한다."""
+    """입력 순서를 유지하며 각 샘플의 전체 복원 대상에 대한 평균 MSE를 계산한다."""
     x = torch.from_numpy(np.asarray(x_scaled, dtype=np.float32))
     loader = DataLoader(
         TensorDataset(x),
@@ -205,7 +208,7 @@ class DecontaminatedAEArtifacts:
     def checkpoint_payload(self, *, include_losses: bool = False) -> dict:
         """한 그룹의 2단계 AE 학습 결과를, 체크포인트에 넣는 dict로 만든다.
 
-        여기서 말하는 AE는 이 저장소에서 직접 구현한 PointAutoEncoder이다.
+        여기서 말하는 AE는 이 저장소에서 직접 구현한 PointAutoEncoder 또는 LSTM AE이다.
         HourAE, ClusterAE, TimeAE, DualAE가 이 함수를 같이 쓴다.
         (RoCA처럼 외부에서 가져온 모델은 별도 저장 경로를 쓴다.)
 
@@ -259,6 +262,7 @@ def fit_decontaminated_group(
     group_name: str,
     min_train_points: int = MIN_AE_TRAIN_POINTS,
     time_features: np.ndarray | None = None,
+    model_factory: Callable[..., nn.Module] = PointAutoEncoder,
 ) -> DecontaminatedAEArtifacts:
     """한 그룹의 contaminated TRAIN으로 Stage-1 제거 후 fresh Final AE를 학습한다."""
     n = len(x_raw)
@@ -277,13 +281,14 @@ def fit_decontaminated_group(
     # 완전히 같은 초기 weight와 DataLoader shuffle 순서에서 시작하지 않도록 한다.
     # 예: cfg.seed=2, hour=5이면 Stage-1 seed는 7이다.
     stage1_seed = int(cfg.seed) + int(group_seed)
-    stage1_model, stage1_hist = train_point_autoencoder(
+    stage1_model, stage1_hist = train_autoencoder(
         x1,
         n_features=x_raw.shape[1],
         cfg=cfg,
         epochs=int(cfg.stage1_epochs),
         device=device,
         seed=stage1_seed,
+        model_factory=model_factory,
     )
     stage1_scores = reconstruction_mse(
         stage1_model,
@@ -311,7 +316,7 @@ def fit_decontaminated_group(
         x2 = np.column_stack((x2, time_features[clean_mask])).astype(np.float32)
     # Final AE는 Stage-1 가중치를 이어서 학습하는 모델이 아니라,
     # Stage-1이 골라낸 clean candidate TRAIN으로 처음부터 다시 만드는 fresh model이다.
-    # 그래서 Final 단계에서도 새 PointAutoEncoder를 생성하며, seed까지 Stage-1과
+    # 그래서 Final 단계에서도 동일한 구조의 새 AE를 생성하며, seed까지 Stage-1과
     # 다르게 해 초기 weight와 shuffle 순서를 독립적으로 만든다.
     #
     # +1000은 통계적/이론적 의미가 있는 값이 아니다.
@@ -321,13 +326,14 @@ def fit_decontaminated_group(
     # 현재 구현은 완전히 독립적인 재초기화를 명확히 하기 위해 다른 seed를 사용한다.
     # 예: cfg.seed=2, hour/context=5이면 Final seed는 1007이다.
     final_seed = int(cfg.seed) + FINAL_AE_SEED_OFFSET + int(group_seed)
-    final_model, final_hist = train_point_autoencoder(
+    final_model, final_hist = train_autoencoder(
         x2,
         n_features=x_raw.shape[1],
         cfg=cfg,
         epochs=int(cfg.final_epochs),
         device=device,
         seed=final_seed,
+        model_factory=model_factory,
     )
     final_clean_scores = reconstruction_mse(
         final_model,
@@ -370,7 +376,8 @@ def score_grouped_models(
     cfg: Any,
     device: torch.device,
     time_features: np.ndarray | None = None,
-    model_cache: dict[int, PointAutoEncoder] | None = None,
+    model_cache: dict[int, nn.Module] | None = None,
+    model_factory: Callable[..., nn.Module] = PointAutoEncoder,
 ) -> tuple[np.ndarray, np.ndarray]:
     """각 시점을 자신의 group 모델로 추론해 z-score와 raw MSE를 원래 순서로 반환한다."""
     # 동일한 학습 실행 내 split 간 최종 모델 복원을 재사용한다.
@@ -387,13 +394,14 @@ def score_grouped_models(
             continue
 
         if group_id not in models:
-            models[group_id] = build_point_autoencoder_from_state(
+            models[group_id] = build_autoencoder_from_state(
                 art.final_state,
                 n_features=n_features,
                 hidden_dim=int(cfg.hidden_dim),
                 latent_dim=int(cfg.latent_dim),
                 device=device,
                 time_dim=0 if time_features is None else time_features.shape[1],
+                model_factory=model_factory,
             )
         model = models[group_id]
         x = art.final_scaler.transform(values_raw[idx]).astype(np.float32)
@@ -418,7 +426,7 @@ def score_grouped_models(
     return z_scores, raw_mse
 
 
-def build_point_autoencoder_from_state(
+def build_autoencoder_from_state(
     state: dict[str, torch.Tensor],
     *,
     n_features: int,
@@ -426,9 +434,10 @@ def build_point_autoencoder_from_state(
     latent_dim: int,
     device: torch.device,
     time_dim: int = 0,
-) -> PointAutoEncoder:
-    """저장된 state_dict로 공통 PointAutoEncoder를 복원해 eval 모드로 반환한다."""
-    model = PointAutoEncoder(
+    model_factory: Callable[..., nn.Module] = PointAutoEncoder,
+) -> nn.Module:
+    """학습과 동일한 모델 구조에 state_dict를 복원해 eval 모드로 반환한다."""
+    model = model_factory(
         n_features=n_features,
         hidden_dim=hidden_dim,
         latent_dim=latent_dim,

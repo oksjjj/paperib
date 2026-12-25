@@ -1,8 +1,9 @@
-"""timeseries_base의 시계열 AE와 feature_base의 point AE를 독립적으로 학습하는 DualAE."""
+"""timeseries_base의 LSTM AE와 feature_base의 MLP AE를 독립적으로 학습하는 DualAE."""
 from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -18,9 +19,10 @@ from models.config import (
     ae_target_plmns, validate_ae_arguments,
 )
 from models.pointae import (
-    device_for_run, fit_decontaminated_group,
+    PointAutoEncoder, device_for_run, fit_decontaminated_group,
     score_grouped_models,
 )
+from models.dualae.temporal import LSTMWindowAutoEncoder
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ("dual_temporal_ae", "dual_point_ae", "dual_ae")
@@ -51,7 +53,7 @@ def resolve_base_columns(
 
 
 def causal_windows(timeseries_base: np.ndarray, window: int) -> np.ndarray:
-    """(N, K)의 현재·과거 W개 시점을 (N-W+1, W*K)의 AE 입력으로 구성한다."""
+    """(N, K)의 현재·과거 W개 시점을 (N-W+1, W, K)의 LSTM window로 구성한다."""
     if timeseries_base.ndim != 2 or timeseries_base.shape[1] == 0:
         raise ValueError("timeseries_base는 feature가 하나 이상인 2차원 배열이어야 합니다.")
     if window < MIN_TEMPORAL_WINDOW or len(timeseries_base) < window:
@@ -74,24 +76,26 @@ def causal_windows(timeseries_base: np.ndarray, window: int) -> np.ndarray:
     #   예: (4, 2, 3) → (4, 3, 2)
     #   첫 window: [[1, 2, 3], [10, 20, 30]] → [[1, 10], [2, 20], [3, 30]]
     #   이제 각 시점의 K개 feature가 함께 묶이고 오래된 시점부터 정렬된다.
-    # reshape(len(windows), -1): window 개수는 유지하고 나머지 두 축을 펼친다.
-    # -1은 NumPy가 남은 차원 W*K를 자동으로 계산한다는 뜻이다.
-    #   (N-W+1, W, K) → (N-W+1, W*K), 예: (4, 3, 2) → (4, 6)
-    #   첫 window: [[1, 10], [2, 20], [3, 30]] → [1, 10, 2, 20, 3, 30]
-    # .copy(): 원본 배열과 메모리를 공유하지 않는 독립적인 입력 배열을 반환한다.
-    return windows.transpose(0, 2, 1).reshape(len(windows), -1).copy()
+    # LSTM은 시간축을 별도로 처리하므로 (window 개수, W, K)를 유지한다.
+    # .copy(): 원본 배열과 메모리를 공유하지 않는 독립적인 배열을 반환한다.
+    return windows.transpose(0, 2, 1).copy()
 
 
-def fit_branch(values, conditions, n_train, cfg, device, name):
+def fit_branch(values, conditions, n_train, cfg, device, name, *, model_factory=PointAutoEncoder):
     """각 branch의 TRAIN만으로 독립적인 Stage-1 제거와 Final AE 학습을 수행한다."""
+    if values.ndim == 3:
+        # RobustScaler는 2차원 입력을 받는다. 기존과 동일하게 window의 각 시점·feature
+        # 조합별로 스케일을 추정하기 위해 (N_window, W, K) → (N_window, W*K)로 펼친다.
+        # 이는 공통 전처리/학습 형식일 뿐이며, LSTM 내부에서 다시 (B,W,K)로 복원한다.
+        values = values.reshape(len(values), -1)
     art = fit_decontaminated_group(
         values[:n_train], cfg=cfg, device=device, group_seed=0,
-        group_name=name, time_features=conditions[:n_train],
+        group_name=name, time_features=conditions[:n_train], model_factory=model_factory,
     )
     z, mse = score_grouped_models(
         values, np.zeros(len(values), dtype=int), {0: art},
         n_features=values.shape[1], cfg=cfg, device=device,
-        time_features=conditions,
+        time_features=conditions, model_factory=model_factory,
     )
     print(f"{name}: train_samples={art.n_train} removed={art.n_removed} "
           f"final_loss={art.final_final_loss:.6f}", flush=True)
@@ -133,6 +137,7 @@ def run(
     windows = causal_windows(timeseries_base, window)
     temporal_art, temporal_z, temporal_mse = fit_branch(
         windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
+        model_factory=partial(LSTMWindowAutoEncoder, window=window),
     )
     # 원래 point 시간축으로 정렬한다. 처음 W-1개는 window가 없으므로 NaN이다.
     temporal_z = np.pad(temporal_z, (offset, 0), constant_values=np.nan)
@@ -163,6 +168,7 @@ def run(
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
         "config": asdict(cfg), "window": window,
+        "temporal_architecture": "LSTM", "point_architecture": "MLP",
         "timeseries_base_columns": timeseries_base_cols,
         "feature_base_columns": feature_base_cols,
         "temporal_artifacts": temporal_art.checkpoint_payload(include_losses=True),
@@ -192,6 +198,7 @@ def run(
                                     sample_minutes=SAMPLE_MINUTES)
             training = {
                 "config": asdict(cfg), "window": window,
+                "temporal_architecture": "LSTM", "point_architecture": "MLP",
                 "timeseries_base_columns": timeseries_base_cols,
                 "feature_base_columns": feature_base_cols,
                 "time_encoding": "하루 시각의 sin/cos",

@@ -28,13 +28,14 @@ class AEConfig:
     stage1_remove_pct: float = 5.0
     # 표준화된 복원오차 z의 운영 임계치. 기본 z>3은 해당 모델의 평균+3표준편차와 같다.
     threshold_sigma: float = 3.0
-    # AE 차원: 입력 F → hidden_dim → latent_dim → hidden_dim → F.
+    # Point AE 차원: 입력 F → hidden_dim → latent_dim → hidden_dim → F.
+    # LSTM Temporal AE에서는 hidden_dim이 LSTM hidden state 크기, latent_dim이 window 잠재 벡터 크기이다.
     hidden_dim: int = 32
     latent_dim: int = 8
     # Stage-1과 Final AE는 서로 독립적으로 초기화하여 각각 다음 epoch만큼 학습한다.
     stage1_epochs: int = 50
     final_epochs: int = 100
-    # 한 번의 gradient 갱신에 사용하는 시점 수(데이터가 적으면 실제 크기를 줄인다).
+    # 한 번의 gradient 갱신에 사용하는 샘플 수(point 또는 window). 데이터가 적으면 실제 크기를 줄인다.
     batch_size: int = 128
     # Adam 학습률. 한 번 업데이트할 때 가중치를 얼마나 움직일지. threshold와는 별개이다.
     lr: float = 1e-3

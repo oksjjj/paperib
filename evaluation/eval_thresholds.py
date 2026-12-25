@@ -37,7 +37,7 @@ from core.cache import PRED_DIR, data_signature
 from core.predictions import read_json
 from evaluation.prediction_eval import write_summary, update_prediction
 from evaluation.threshold_metrics import evaluate_context_thresholds, threshold_summary_row
-from models.pointae import build_point_autoencoder_from_state, reconstruction_mse
+from models.pointae import build_autoencoder_from_state, reconstruction_mse
 
 MODEL_DIR = ROOT / "models" / "clusterae" / "model"
 
@@ -119,7 +119,7 @@ def _clean_train_scores(
             continue
 
         raw = prep["train"][idx]
-        stage1_model = build_point_autoencoder_from_state(
+        stage1_model = build_autoencoder_from_state(
             item["stage1_state"],
             n_features=n_features,
             hidden_dim=int(cfg.hidden_dim),
@@ -137,7 +137,7 @@ def _clean_train_scores(
         if int(clean.sum()) < MIN_THRESHOLD_TRAIN_SCORES:
             raise ValueError(f"{plmn} context {cid}: 정상 학습 샘플이 너무 적습니다")
 
-        final_model = build_point_autoencoder_from_state(
+        final_model = build_autoencoder_from_state(
             item["final_state"],
             n_features=n_features,
             hidden_dim=int(cfg.hidden_dim),

@@ -134,7 +134,9 @@ def main() -> None:
     check("TimeAE 2단계 학습과 채점", _time_forward)
 
     def _dual_forward() -> None:
+        from functools import partial
         from models.dualae.run_plmn import causal_windows, fit_branch
+        from models.dualae.temporal import LSTMWindowAutoEncoder
         from models.config import AEConfig
         cfg = AEConfig(stage1_epochs=1, final_epochs=1)
         device = torch.device("cpu")
@@ -146,15 +148,24 @@ def main() -> None:
             timeseries_base = rng.normal(size=(n, k))
             feature_base = rng.normal(size=(n, n_features - k))
             windows = causal_windows(timeseries_base, window)
-            assert windows.shape == (n - offset, window * k)
-            np.testing.assert_array_equal(windows[0], timeseries_base[:window].reshape(-1))
-            np.testing.assert_array_equal(windows[-1], timeseries_base[-window:].reshape(-1))
+            assert windows.shape == (n - offset, window, k)
+            np.testing.assert_array_equal(windows[0], timeseries_base[:window])
+            np.testing.assert_array_equal(windows[-1], timeseries_base[-window:])
             context = np.zeros((n, 2))
             point_context = np.column_stack([context, timeseries_base])
-            _, tz, _ = fit_branch(windows, context[offset:], n_train - offset,
-                                  cfg, device, "temporal 스모크")
-            _, pz, _ = fit_branch(feature_base, point_context, n_train,
-                                  cfg, device, "point 스모크")
+            temporal_art, tz, _ = fit_branch(
+                windows, context[offset:], n_train - offset, cfg, device, "temporal 스모크",
+                model_factory=partial(LSTMWindowAutoEncoder, window=window),
+            )
+            point_art, pz, _ = fit_branch(feature_base, point_context, n_train,
+                                          cfg, device, "point 스모크")
+            # 실제 LSTM 학습/가중치 및 Point AE의 MLP 구조가 유지되는지 검사한다.
+            for state in (temporal_art.stage1_state, temporal_art.final_state):
+                assert state["encoder.weight_ih_l0"].shape == (4 * cfg.hidden_dim, k + 2)
+                assert state["decoder.weight_ih_l0"].shape == (4 * cfg.hidden_dim, cfg.latent_dim + 2)
+                assert state["output.weight"].shape == (k, cfg.hidden_dim)
+            assert "encoder.0.weight" in point_art.final_state
+            assert tz.shape == (n - offset,) and np.isfinite(tz).all()
             z = np.fmax(np.pad(tz, (offset, 0), constant_values=np.nan), pz)
             assert z.shape == (n,) and np.isfinite(z).all()
 
