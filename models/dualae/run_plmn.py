@@ -135,6 +135,15 @@ def run(
     # 현재 시점 이후의 미래 데이터는 포함하지 않는다.
     offset = window - 1
     windows = causal_windows(timeseries_base, window)
+    # model_factory: 공통 학습·추론 함수가 어떤 AE를 생성할지 지정하는 callable이다.
+    # 기본값은 PointAutoEncoder(MLP)이지만, 여기서는 LSTMWindowAutoEncoder를 사용한다.
+    # functools.partial(): 함수나 클래스의 일부 인자를 미리 지정한 callable을 만든다.
+    # partial(LSTMWindowAutoEncoder, window=window)는 window만 미리 지정하며,
+    # 이 시점에 LSTM 모델을 생성하는 것은 아니다.
+    # 이후 공통 함수가 n_features, hidden_dim, latent_dim, time_dim을 넘겨 모델을 생성한다.
+    # 예: window=12이면 model_factory(n_features=12, hidden_dim=32, latent_dim=8, time_dim=2)
+    #     → LSTMWindowAutoEncoder(n_features=12, hidden_dim=32, latent_dim=8, time_dim=2, window=12)
+    # Stage-1, Final AE 및 추론 모델을 동일한 구조로 각각 생성할 수 있다.
     temporal_art, temporal_z, temporal_mse = fit_branch(
         windows, context[offset:], a - offset, cfg, device, "DualAE Temporal",
         model_factory=partial(LSTMWindowAutoEncoder, window=window),
