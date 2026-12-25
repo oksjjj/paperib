@@ -16,8 +16,12 @@ class LSTMWindowAutoEncoder(nn.Module):
         super().__init__()
         # 공통 trainer의 n_features는 복원할 전체 window 열 수(W*K)이다.
         # LSTM의 input_size는 한 시점의 feature 수 K와 조건 수 C의 합이다.
-        if window <= 0 or n_features <= 0 or n_features % window != 0:
-            raise ValueError("window 길이와 복원 feature 차원이 일치하지 않습니다.")
+        if window <= 0:
+            raise ValueError("window 길이는 양수여야 합니다.")
+        if n_features <= 0:
+            raise ValueError("복원 대상 feature 차원은 양수여야 합니다.")
+        if n_features % window != 0:
+            raise ValueError("복원 대상 feature 차원은 window 길이의 배수여야 합니다.")
         self.n_features = n_features
         self.window = window
         self.features_per_step = n_features // window
