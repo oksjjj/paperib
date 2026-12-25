@@ -130,6 +130,12 @@ def reconstruction_mse(
 ) -> np.ndarray:
     """입력 순서를 유지하며 각 샘플의 전체 복원 대상에 대한 평균 MSE를 계산한다."""
     x = torch.from_numpy(np.asarray(x_scaled, dtype=np.float32))
+    # x_scaled가 시간순으로 정렬되어 있다면 배치 내부와 배치 사이에도 시간 순서가 유지된다.
+    # shuffle=False: 입력 순서대로 샘플을 배치에 넣는다.
+    # drop_last=False: batch_size보다 작은 마지막 배치도 빠짐없이 처리한다.
+    # 예: 10개 샘플, batch_size=4 → [0,1,2,3], [4,5,6,7], [8,9].
+    # HourAE/ClusterAE의 경우 같은 그룹의 시점만 모으므로 시간순이지만 연속된 시점은 아닐 수 있다.
+    # DualAE Temporal의 경우 샘플 하나가 window 하나이며, window 사이에 LSTM 상태를 전달하지 않는다.
     loader = DataLoader(
         TensorDataset(x),
         batch_size=min(int(batch_size), max(len(x), 1)),
@@ -143,8 +149,11 @@ def reconstruction_mse(
     for (xb,) in loader:
         xb = xb.to(device)
         recon = model(xb)
+        # dim=1: 복원 대상 feature 방향으로 평균하여 샘플마다 MSE 하나를 계산한다.
+        # batch가 (B,F)라면 MSE의 shape은 (B,)이다. 배치 전체를 평균내는 것이 아니다.
         mse = torch.mean((recon - xb[:, :recon.shape[1]]) ** 2, dim=1)
         out.append(mse.detach().cpu().numpy().astype(np.float64))
+    # 배치별 MSE를 처리한 순서대로 연결하므로 최종 score 배열도 원래 입력 순서와 일치한다.
     return np.concatenate(out) if out else np.empty(0, dtype=np.float64)
 
 
