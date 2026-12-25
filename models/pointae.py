@@ -221,21 +221,22 @@ class DecontaminatedAEArtifacts:
         HourAE, ClusterAE, TimeAE, DualAE가 이 함수를 같이 쓴다.
         (RoCA처럼 외부에서 가져온 모델은 별도 저장 경로를 쓴다.)
 
-        이 함수가 만드는 dict는 AE 하나분의 내용물이다.
-        키는 아래 payload와 같고, 모델이 달라도 이 안쪽 이름은 같다.
-        달라지는 것은 체크포인트 파일에서 이 dict를 어느 칸에 넣느냐이다.
+        반환하는 payload는 AE 하나의 학습 결과를 담은 딕셔너리이다.
+        모델마다 payload의 기본 키는 같지만 가중치와 학습 통계는 각각 다르다.
+        아래 예시의 각 *_payload는 해당 AE의 checkpoint_payload() 반환값이다.
 
-        HourAE는 시간대마다 AE가 있어서, hours 아래에 시간 번호를 키로 넣는다.
-          {"hours": {"3": 이_dict, "4": 이_dict, ...}}
+        HourAE: 시간대별 payload를 hours에 저장하고 시간 번호를 키로 사용한다.
+          {"hours": {"3": hour3_payload, "4": hour4_payload}}
 
-        ClusterAE는 context마다 AE가 있어서, contexts 아래에 context 번호를 키로 넣는다.
-          {"contexts": {"1": 이_dict(+final_clean_scores), ...}}
+        ClusterAE: context별 payload를 contexts에 저장하고 context 번호를 키로 사용한다.
+        각 context에는 clean TRAIN의 복원오차 배열(final_clean_scores)도 추가한다.
+          {"contexts": {"1": {**context1_payload, "final_clean_scores": context1_scores}}}
 
-        TimeAE는 AE가 하나라서, artifacts 칸에 바로 넣는다.
-          {"artifacts": 이_dict}
+        TimeAE: AE가 하나이므로 artifacts에 해당 payload를 저장한다.
+          {"artifacts": time_ae_payload}
 
-        DualAE는 가지가 두 개라서, 같은 형식의 dict를 두 칸에 넣는다.
-          {"temporal_artifacts": 이_dict, "point_artifacts": 이_dict}
+        DualAE: Temporal AE와 Point AE의 payload를 각각 별도 키에 저장한다.
+          {"temporal_artifacts": temporal_payload, "point_artifacts": point_payload}
         """
         payload = {
             # Stage-1 / Final AE 가중치. 추론은 주로 final_state를 복원한다.
