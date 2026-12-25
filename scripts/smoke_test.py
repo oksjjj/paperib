@@ -152,12 +152,12 @@ def main() -> None:
             np.testing.assert_array_equal(windows[0], timeseries_base[:window])
             np.testing.assert_array_equal(windows[-1], timeseries_base[-window:])
             context = np.zeros((n, 2))
-            point_context = np.column_stack([context, timeseries_base])
+            point_ae_context = np.column_stack([context, timeseries_base])
             temporal_art, tz, _ = fit_branch(
                 windows, context[offset:], n_train - offset, cfg, device, "temporal 스모크",
                 model_factory=partial(LSTMWindowAutoEncoder, window=window),
             )
-            point_art, pz, _ = fit_branch(feature_base, point_context, n_train,
+            point_art, pz, _ = fit_branch(feature_base, point_ae_context, n_train,
                                           cfg, device, "point 스모크")
             # 실제 LSTM 학습/가중치 및 Point AE의 MLP 구조가 유지되는지 검사한다.
             for state in (temporal_art.stage1_state, temporal_art.final_state):

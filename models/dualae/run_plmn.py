@@ -168,9 +168,9 @@ def run(
     timeseries_base_scaler = fit_robust_scaler(timeseries_base[:a])
     timeseries_base_scaled = timeseries_base_scaler.transform(timeseries_base)
     # 시간 sin/cos 2개와 현재 timeseries_base K개를 연결한다. shape: (N, 2+K).
-    point_context = np.column_stack([context, timeseries_base_scaled]).astype(np.float32)
+    point_ae_context = np.column_stack([context, timeseries_base_scaled]).astype(np.float32)
     point_art, point_z, point_mse = fit_branch(
-        feature_base, point_context, a, cfg, device, "DualAE Point",
+        feature_base, point_ae_context, a, cfg, device, "DualAE Point",
     )
 
     # 두 branch의 clean TRAIN 기준 z-score 중 큰 값을 사용한다.
