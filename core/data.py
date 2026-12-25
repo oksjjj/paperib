@@ -28,7 +28,13 @@ def require_equal_lengths(**series: Sized) -> int:
     # 여기서 **series는 전자다. 인자 개수가 고정이 아니어도 된다.
     #   예: require_equal_lengths(y_true=y, scores=s)
     #   → series == {"y_true": y, "scores": s}
-    #   (*args는 위치 인자를 튜플로 모으고, **kwargs는 키워드 인자를 dict로 모은다.)
+    # *args와 **kwargs의 차이:
+    #   위치 인자: 이름 없이 순서대로 전달한 값. def f(*args)에서 f(10, 20)이면
+    #     args == (10, 20)처럼 튜플에 모인다.
+    #   키워드 인자: 이름=값 형태로 전달한 값. def f(**kwargs)에서 f(a=10, b=20)이면
+    #     kwargs == {"a": 10, "b": 20}처럼 딕셔너리에 모인다.
+    #   args/kwargs는 관례적인 변수명이며 다른 이름을 사용해도 된다.
+    #   이 함수는 배열뿐 아니라 배열의 이름도 필요하므로 *args 대신 **series를 사용한다.
     #
     # series.items()는 (키, 값) 쌍을 순회한다.
     #   name   = 인자 이름 문자열 ("y_true", "scores", ...)
