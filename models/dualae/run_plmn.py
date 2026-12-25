@@ -56,7 +56,14 @@ def causal_windows(timeseries_base: np.ndarray, window: int) -> np.ndarray:
         raise ValueError("timeseries_base는 feature가 하나 이상인 2차원 배열이어야 합니다.")
     if window < MIN_TEMPORAL_WINDOW or len(timeseries_base) < window:
         raise ValueError("window 길이가 유효하지 않습니다.")
-    # axis=0: 시간축에만 window를 적용한다. 반환 shape은 (N-W+1, K, W).
+    # np.lib.stride_tricks.sliding_window_view(): 배열 위에서 길이 W의 window를
+    # 한 칸씩 이동하며 겹치는 구간을 생성하는 NumPy 함수이다.
+    # 원본 데이터를 window마다 복사하지 않고 같은 메모리를 참조하는 view를 반환한다.
+    # timeseries_base의 shape은 (N, K)이며, axis=0은 행(시간축) 방향으로만
+    # window를 이동한다는 뜻이다. N개 시점에서 길이 W의 window는 N-W+1개이다.
+    # 반환 shape: (N-W+1, K, W). 각 window 안에서 feature별로 W개 시점이 묶인다.
+    # 예: [[1, 10], [2, 20], [3, 30]], W=2
+    #   → [[[1, 2], [10, 20]], [[2, 3], [20, 30]]] (shape: 2, 2, 2).
     windows = np.lib.stride_tricks.sliding_window_view(timeseries_base, window, axis=0)
     # (window 개수, W, K)로 바꾼 뒤 오래된 시점부터 feature 순서대로 펼친다.
     # 예: [[1, 10], [2, 20], [3, 30]], W=2 → [[1, 10, 2, 20], [2, 20, 3, 30]].
