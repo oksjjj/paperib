@@ -35,23 +35,9 @@ def require_equal_lengths(**series: Sized) -> int:
     #     kwargs == {"a": 10, "b": 20}처럼 딕셔너리에 모인다.
     #   args/kwargs는 관례적인 변수명이며 다른 이름을 사용해도 된다.
     #   이 함수는 배열뿐 아니라 배열의 이름도 필요하므로 *args 대신 **series를 사용한다.
-    #
-    # series.items()는 (키, 값) 쌍을 순회한다.
-    #   name   = 인자 이름 문자열 ("y_true", "scores", ...)
-    #   values = 그 이름에 대응되는 실제 배열
-    # 아래는 각 배열의 길이만 모아 dict를 만든다.
-    #   예: lengths == {"y_true": 1000, "scores": 1000}
     lengths = {name: len(values) for name, values in series.items()}
     # lengths.values()는 키를 빼고 "길이 숫자"만 꺼낸다.
     #   예: lengths.values() → dict_values([1000, 1000])
-    # set: 파이썬 내장 자료형으로, 중복 없는 값 모음이다. 순서는 보장하지 않는다.
-    #   set([1000, 1000, 998]) → {1000, 998}   (같은 값은 하나만 남음)
-    #   {1000}은 원소가 1개인 set을 직접 쓴 표기다 (dict의 {키: 값}과 다름).
-    # set(...)은 괄호로 호출해 set을 만드는 코드이다.
-    #   참고: set[int]처럼 대괄호를 쓰면 "int를 담는 set"이라는 타입 힌트일 뿐이고
-    #   실행 시 동작에는 영향이 없다.
-    # set(...)으로 중복을 제거하면, 길이가 모두 같을 때 {1000}처럼 원소 1개만 남는다.
-    # 원소가 2개 이상이면(예: {1000, 998}) 길이가 다른 것이므로 에러로 중단한다.
     if len(set(lengths.values())) != 1:
         detail = ", ".join(f"{name}={length}" for name, length in lengths.items())
         raise ValueError(f"시계열 길이가 다릅니다: {detail}")
