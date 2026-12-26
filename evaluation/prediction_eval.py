@@ -112,15 +112,30 @@ def update_prediction(path: Path, doc: dict[str, Any]) -> None:
     """평가 중 중단되어도 기존 score JSON이 잘리지 않도록 저장 후 교체한다."""
     tmp = None
     try:
+        # tempfile.NamedTemporaryFile(): 파이썬 표준 라이브러리의 임시 파일 생성 함수.
+        # 다른 파일과 이름이 충돌하지 않도록 자동으로 고유한 이름의 파일을 만든다.
+        # mode="w": 텍스트 쓰기 모드, encoding="utf-8": 한글도 올바르게 기록한다.
+        # dir=path.parent: 기존 JSON과 같은 디렉터리에 임시 파일을 생성한다.
+        # delete=False: with 블록이 끝나 파일이 닫혀도 삭제하지 않는다.
+        # 저장이 끝난 임시 파일로 기존 JSON을 교체해야 하기 때문이다.
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=path.parent, delete=False,
         ) as f:
+            # f.name은 실제 임시 파일의 경로이고, json.dump()는 새 내용을 이 파일에 쓴다.
             tmp = Path(f.name)
             json.dump(doc, f, ensure_ascii=False, indent=2)
+
+        # with 블록이 정상 종료되면 임시 파일의 쓰기가 완료되고 파일이 닫힌다.
+        # 기존 파일이 있다면 읽기·쓰기·실행 권한(기존 mode의 하위 9비트)을 유지한다.
         if path.exists():
             tmp.chmod(path.stat().st_mode & 0o777)
+
+        # 같은 파일시스템에서 replace()로 기존 JSON을 한 번에 교체한다.
+        # 임시 파일 작성 중 오류가 발생해도 교체 전까지 기존 JSON은 그대로 남는다.
         tmp.replace(path)
     finally:
+        # 오류가 발생한 경우에도 남은 임시 파일을 삭제한다.
+        # 정상 교체 후에는 임시 경로가 없어지므로 missing_ok=True로 오류를 방지한다.
         if tmp is not None:
             tmp.unlink(missing_ok=True)
 
