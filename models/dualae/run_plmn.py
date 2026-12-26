@@ -231,11 +231,13 @@ def run(
                 "feature_base_columns": feature_base_cols,
                 "time_encoding": "하루 시각의 sin/cos",
             }
+            # TemporalAE와 PointAE의 개별 평가 결과에는 각 AE의 학습 통계를 기록한다.
             if art is not None:
                 training.update(n_train=art.n_train, n_removed_stage1=art.n_removed,
                                 final_train_mse_mean=art.final_score_mean,
                                 final_train_mse_std=art.final_score_std)
             else:
+                # DualAE는 두 AE의 이상 점수를 결합하므로 별도의 학습 통계가 없다.
                 training["fusion"] = "두 가지 z-score 중 큰 값"
             if model == "dual_temporal_ae":
                 training["condition_columns"] = temporal_conditions
