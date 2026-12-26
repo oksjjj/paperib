@@ -36,7 +36,6 @@ def main() -> None:
 
     scope = ("--plmn", args.plmn) if args.plmn else ("--all",)
     execute("evaluation.eval_vus", *scope, "--reuse-own-metrics")
-    execute("evaluation.eval_thresholds", *scope)
 
 
 if __name__ == "__main__":

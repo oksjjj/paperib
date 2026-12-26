@@ -196,7 +196,6 @@ class DecontaminatedAEArtifacts:
     n_removed: int
     stage1_final_loss: float
     final_final_loss: float
-    final_clean_scores: np.ndarray | None = None
 
     def training_summary(self, threshold_sigma: float) -> dict:
         """시간 그룹의 학습 및 threshold 진단 통계."""
@@ -229,8 +228,7 @@ class DecontaminatedAEArtifacts:
           {"hours": {"3": hour3_payload, "4": hour4_payload}}
 
         ClusterAE: context별 payload를 contexts에 저장하고 context 번호를 키로 사용한다.
-        각 context에는 clean TRAIN의 복원오차 배열(final_clean_scores)도 추가한다.
-          {"contexts": {"1": {**context1_payload, "final_clean_scores": context1_scores}}}
+          {"contexts": {"1": context1_payload}}
 
         TimeAE: AE가 하나이므로 artifacts에 해당 payload를 저장한다.
           {"artifacts": time_ae_payload}
@@ -373,7 +371,6 @@ def fit_decontaminated_group(
         n_removed=int((~clean_mask).sum()),
         stage1_final_loss=float(stage1_hist[-1]),
         final_final_loss=float(final_hist[-1]),
-        final_clean_scores=final_clean_scores,
     )
 
 

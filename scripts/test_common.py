@@ -28,7 +28,7 @@ from models.config import (
     AEConfig, ClusterAEConfig, MIN_AE_TRAIN_POINTS, MIN_CONTEXT_COUNT, add_ae_arguments,
     ae_config_values, ae_target_plmns, validate_ae_arguments,
 )
-from evaluation import eval_vus, eval_metrics, prediction_eval, threshold_metrics
+from evaluation import eval_vus, eval_metrics, prediction_eval
 from scripts import run_all_models
 
 
@@ -338,7 +338,7 @@ class CommonRegression(unittest.TestCase):
             with patch.object(prediction_eval, "label_path", return_value=gt), \
                     patch.object(prediction_eval, "load_labels", return_value={"labels": []}), \
                     patch.object(metrics, "vus_pr", return_value=vus) as calculate:
-                row, methods = eval_metrics.evaluate_file(path)
+                row = eval_metrics.evaluate_file(path)
                 calculate.assert_called_once()
                 self.assertEqual(len(calculate.call_args.args[0]), 8)
             exported = predictions.read_json(path)
@@ -358,14 +358,10 @@ class CommonRegression(unittest.TestCase):
             for key in ("event_f1", "event_precision", "event_recall"):
                 self.assertIsNone(exported["metrics"][key])
                 self.assertIsNone(row[key])
-                self.assertIsNone(methods[0][key])
             for key in ("f1", "precision", "recall"):
                 self.assertIsNone(exported["paper_metrics"]["event"][key])
             self.assertEqual(exported["paper_metrics"]["point"]["TN"], 8)
-            saved_method = exported["threshold_evaluation"]["methods"][0]
-            self.assertIsNone(saved_method["event_f1"])
-            self.assertEqual(saved_method["thresholds_by_context"], {"0": 2.})
-            self.assertEqual(saved_method["fit_details_by_context"], {"0": {"source": "TRAIN"}})
+            self.assertNotIn("threshold_evaluation", exported)
 
             # CLI도 기존 raw/checkpoint/model을 읽지 않고 동일 결과를 생성한다.
             with patch.object(prediction_eval, "RESULT_DIR", root), \
@@ -409,10 +405,9 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), before)
                 doc["threshold"] = 1.
                 path.write_text(json.dumps(doc), encoding="utf-8")
-                row, methods = eval_metrics.evaluate_file(path)
+                row = eval_metrics.evaluate_file(path)
                 self.assertEqual(row["event_f1"], 1.)
                 self.assertEqual(row["f1"], 1.)
-                self.assertEqual(methods, [])
                 exported = predictions.read_json(path)
                 self.assertEqual(exported["score_series"], {
                     k: v for k, v in doc["score_series"].items() if k != "threshold"
@@ -438,14 +433,29 @@ class CommonRegression(unittest.TestCase):
                 np.testing.assert_array_equal(calculate.call_args.args[1], scores[2:])
                 self.assertEqual(row["n_gt_points"], 1)
 
-    def test_threshold_metrics_consistency(self):
-        y = [0, 1, 1, 0]
-        raw = [1., 3., 2., 1.]
-        ctx = [0, 0, 1, 1]
-        expected = predictions.binary_metric_payload(metrics.binary_metrics(y, [0, 1, 1, 0]))
-        result = threshold_metrics.evaluate_context_thresholds(y, raw, ctx, {0: 2., 1: 1.5},
-                                                             sample_minutes=5.)
-        self.assertEqual({key: result[key] for key in expected}, expected)
+    def test_cluster_checkpoint_uses_common_payload(self):
+        # 임계값 비교 실험용 데이터 없이 공통 AE checkpoint 형식만 저장한다.
+        path = Path(__file__).resolve().parents[1] / "models/clusterae/run_plmn.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        fn = next(node for node in tree.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "save_checkpoint")
+        art = Mock()
+        art.checkpoint_payload.return_value = {"final_score_mean": 1., "final_score_std": 2.}
+        cfg = ClusterAEConfig()
+        with tempfile.TemporaryDirectory() as folder:
+            torch = Mock()
+            namespace = {"MODEL_DIR": Path(folder), "torch": torch, "asdict": asdict,
+                         "segmentation_payload": lambda info: info}
+            exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), namespace)
+            result = namespace["save_checkpoint"]("P0480", {0: art}, ["M971"], cfg, {})
+            self.assertEqual(result, str(Path(folder) / "P0480/cluster_ae.pt"))
+            payload, saved_path = torch.save.call_args.args
+            self.assertEqual(payload, {
+                "feature_columns": ["M971"], "config": asdict(cfg),
+                "segmentation": {}, "contexts": {"0": art.checkpoint_payload.return_value},
+            })
+            self.assertEqual(saved_path, Path(result))
+            art.checkpoint_payload.assert_called_once()
 
     def test_cluster_config(self):
         cfg = ClusterAEConfig(k=4, k_min=2, k_max=24, min_segment_slots=3,
@@ -504,7 +514,6 @@ class CommonRegression(unittest.TestCase):
             call("models.roca.run_plmn", "--plmn", "P0480"),
             call("models.dualae.run_plmn", "--plmn", "P0480"),
             call("evaluation.eval_vus", "--plmn", "P0480", "--reuse-own-metrics"),
-            call("evaluation.eval_thresholds", "--plmn", "P0480"),
         ])
 
     def test_cli_defaults(self):

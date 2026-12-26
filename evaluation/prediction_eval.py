@@ -118,6 +118,8 @@ def update_prediction(path: Path, doc: dict[str, Any]) -> None:
         metadata.pop("score_polarity", None)
     # threshold는 최상위에만 저장한다. 구버전 score_series의 중복 값은 제거한다.
     (doc.get("score_series") or {}).pop("threshold", None)
+    # 종료한 임계값 비교 실험의 구버전 결과는 prediction을 갱신할 때 제거한다.
+    doc.pop("threshold_evaluation", None)
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(

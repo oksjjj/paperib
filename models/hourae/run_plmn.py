@@ -253,7 +253,7 @@ def run(
 
     # 그룹별 clean TRAIN 평균/표준편차로 이미 z-score를 만들었으므로 공통 z 임계치를 사용한다.
     threshold = float(cfg.threshold_sigma)
-    # 후속 임계치 실험에서 모델을 다시 학습할 필요가 없도록 scaler와 가중치 등을 저장한다.
+    # 이후 학습한 모델을 재사용할 수 있도록 scaler와 가중치 및 학습 통계를 저장한다.
     model_path = save_checkpoint(
         plmn,
         artifacts,

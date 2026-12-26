@@ -118,7 +118,6 @@ def save_checkpoint(
     cols: list[str],
     cfg: ClusterAEConfig,
     segment_info: dict[str, Any],
-    raw_signature,
 ) -> str:
     # path = 저장할 파일. 예: models/clusterae/model/P2291/cluster_ae.pt
     # path.parent = 그 파일이 들어갈 폴더. 예: models/clusterae/model/P2291
@@ -135,9 +134,8 @@ def save_checkpoint(
             # 나중에 체크포인트를 열면 어떤 하이퍼파라미터로 학습했는지 그대로 확인할 수 있다.
             "config": asdict(cfg),
             "segmentation": segmentation_payload(segment_info),
-            "raw_signature": raw_signature,
             "contexts": {
-                str(context_id): {**art.checkpoint_payload(), "final_clean_scores": art.final_clean_scores}
+                str(context_id): art.checkpoint_payload()
                 for context_id, art in artifacts.items()
             },
         },
@@ -421,14 +419,13 @@ def run(
 
     # 그룹별 clean TRAIN 평균/표준편차로 이미 z-score를 만들었으므로 공통 z 임계치를 사용한다.
     threshold = float(cfg.threshold_sigma)
-    # 후속 임계치 실험에서 모델을 다시 학습할 필요가 없도록 scaler와 가중치 등을 저장한다.
+    # 이후 학습한 모델을 재사용할 수 있도록 scaler와 가중치 및 학습 통계를 저장한다.
     model_path = save_checkpoint(
         plmn,
         artifacts,
         prep["cols"],
         cfg,
         segment_info,
-        prep["df"].attrs.get("signature"),
     )
 
     print(
