@@ -19,39 +19,64 @@ def evaluate_context_thresholds(
     *,
     sample_minutes: float,
 ) -> dict[str, Any]:
-    """이미 정한 context별 threshold를 VALID raw MSE에 적용하고 평가 지표를 계산한다.
+    """이미 산정된 context별 threshold를 적용해 VALID 평가 지표를 계산한다.
 
-    y_true, raw_mse, context_ids는 같은 시점 순서로 정렬된 1차원 배열이다.
-    thresholds는 context 번호별 임계값 dict이며, 예를 들어 {0: 0.5, 1: 0.8}이다.
+    y_true: 각 시점의 전문가 이상 라벨(True=이상, False=정상).
+    raw_mse: 각 시점의 원래 재구성 MSE(z-score로 변환하기 전).
+    context_ids: 각 시점이 속한 context 번호.
+    thresholds: 동일한 산정 방법으로 구한 context별 임계값, 예: {0: 0.5, 1: 0.8}.
+    sample_minutes: 한 point의 관측 간격(분). 탐지 지연 및 FA/day 계산에 사용한다.
+
+    예를 들어 MSE가 0.7이어도 context 0에서는 이상이고 context 1에서는 정상이다.
+    임계값 자체를 새로 구하지 않고, 기존 임계값에 따른 예측과 GT를 비교한다.
     """
-    # JSON에서 읽은 리스트도 NumPy 배열로 통일하고 시간축 길이가 같은지 확인한다.
+    # 세 입력 배열을 자료형에 맞춰 변환하고 reshape(-1)로 1차원 배열로 만든다.
+    # y, raw, ctx의 같은 인덱스는 같은 시점을 나타내므로 길이가 반드시 같아야 한다.
     y = np.asarray(y_true, dtype=bool).reshape(-1)
     raw = np.asarray(raw_mse, dtype=np.float64).reshape(-1)
     ctx = np.asarray(context_ids, dtype=np.int16).reshape(-1)
     n = require_equal_lengths(y_true=y, raw_mse=raw, context_ids=ctx)
 
-    # 처음에는 모든 시점을 정상(False)으로 두고 유효한 MSE에만 임계값을 적용한다.
+    # n개 시점을 모두 정상(False)으로 초기화한다.
+    # np.isfinite()는 NaN/±inf를 False로 표시하므로 이런 MSE에는 threshold를 적용하지 않는다.
     pred = np.zeros(n, dtype=bool)
     finite = np.isfinite(raw)
+
+    # not thresholds: 임계값 dict가 비어 있는지 확인한다.
+    # thresholds.values(): dict에 저장된 모든 context의 임계값을 가져온다.
+    # all(): 모든 임계값이 유한한 수일 때만 True를 반환한다.
     if not thresholds or not all(np.isfinite(v) for v in thresholds.values()):
         raise ValueError("context별 threshold가 없거나 유효하지 않습니다")
-    # 집합의 차집합: 유효한 score가 속한 context 중 임계값 dict에 없는 번호를 찾는다.
+
+    # ctx[finite]: 유효한 MSE를 가진 시점의 context 번호만 선택한다.
+    # set()으로 중복 번호를 없앤 뒤 임계값 dict의 키 집합과 차집합을 구한다.
+    # 예: {0, 1} - {0} = {1}이면 context 1의 임계값이 누락된 것이다.
     if set(ctx[finite]) - set(thresholds):
         raise ValueError("일부 context에 threshold가 없습니다")
-    # 각 context에 속하면서 score가 유효한 시점만 골라 그 context의 임계값을 적용한다.
-    # 예: raw=[0.3, 0.7, 0.7, 0.9], ctx=[0, 0, 1, 1], thresholds={0: 0.5, 1: 0.8}
-    # context 0의 mask=[True, True, False, False], 예측=[False, True].
-    # context 1까지 적용하면 최종 pred=[False, True, False, True]이다.
+
+    # 예: raw=[0.3, 0.7, 0.7, 0.9], ctx=[0, 0, 1, 1], thresholds={0: 0.5, 1: 0.8}.
+    # items()는 (context 번호, 임계값) 쌍을 하나씩 반환한다.
     for cid, thr in thresholds.items():
+        # &는 원소별 AND 연산이다. MSE가 유효하고 현재 context에 속한 위치만 True가 된다.
+        # context 0의 mask: [True, True, False, False].
         mask = finite & (ctx == int(cid))
+
+        # boolean indexing: raw[mask]로 True인 위치의 MSE만 가져온다.
+        # context 0의 raw[mask]=[0.3, 0.7] → >0.5 → [False, True].
+        # pred[mask]에 대입하면 같은 위치의 예측만 갱신한다. 임계값과 같으면 정상이다.
+        # context 1까지 적용하면 전체 pred=[False, True, False, True]가 된다.
         pred[mask] = raw[mask] > float(thr)
 
-    # 예측 결과와 GT를 비교해 Point/Event/운영 지표를 계산한다.
+    # 시간순으로 정렬된 pred와 y를 비교하여 Point/Event/운영 지표를 함께 계산한다.
     bundle = binary_metrics(y, pred, sample_minutes=sample_minutes)
-    # 하나의 임계값 산정 방법이 여러 context에 만든 임계값의 분포도 함께 요약한다.
+
+    # context별 임계값을 리스트로 모아 배열로 변환한다. 예: {0: 0.5, 1: 0.8} → [0.5, 0.8].
+    # 최소/중앙/최대 임계값은 context별 임계값의 범위를 파악하기 위한 요약값이다.
     vals = np.asarray(list(thresholds.values()), dtype=np.float64)
     return {
+        # 중첩된 평가 결과를 평탄한 dict로 변환하고 **로 현재 반환 dict에 펼친다.
         **binary_metric_payload(bundle),
+        # boolean 배열에서 True는 1, False는 0이므로 sum()은 이상으로 예측한 point 수이다.
         "n_pred_points": int(pred.sum()),
         "threshold_min": float(np.min(vals)),
         "threshold_median": float(np.median(vals)),
