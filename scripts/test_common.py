@@ -311,23 +311,16 @@ class CommonRegression(unittest.TestCase):
         original = {
             "plmn": "P0480", "model": "cluster_ae", "eval_split": "valid",
             "threshold": 2., "threshold_method": "saved", "labels": [],
-            "feature_columns": ["M971"], "feature_mode": "core",
-            "score_polarity": "higher_is_anomaly",
+            "feature_columns": ["M971"],
             "training": {"checkpoint": "original.pt"},
             "updated_at": "original",
             "score_series": {
-                "times": [t.isoformat() for t in times], "scores": scores, "threshold": 2.,
+                "times": [t.isoformat() for t in times], "scores": scores,
                 "raw_reconstruction_mse": scores, "context_ids": [0] * 10,
             },
             "metrics": {"event_f1": 1., "event_precision": 1., "event_recall": 1.,
-                        "extra": "preserve", "score_polarity": "higher_is_anomaly"},
-            "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.},
-                              "score_polarity": "higher_is_anomaly"},
-            "threshold_evaluation": {"methods": [{
-                "key": "saved", "label": "saved", "kind": "mean_sigma",
-                "thresholds_by_context": {"0": 2.}, "event_f1": 1.,
-                "fit_details_by_context": {"0": {"source": "TRAIN"}},
-            }]},
+                        "extra": "preserve"},
+            "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.}},
         }
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -344,9 +337,7 @@ class CommonRegression(unittest.TestCase):
             exported = predictions.read_json(path)
             for key in ("threshold", "threshold_method", "labels", "training", "updated_at"):
                 self.assertEqual(exported[key], original[key])
-            self.assertEqual(exported["score_series"], {
-                k: v for k, v in original["score_series"].items() if k != "threshold"
-            })
+            self.assertEqual(exported["score_series"], original["score_series"])
             self.assertEqual(exported["feature_columns"], original["feature_columns"])
             self.assertNotIn("feature_mode", exported)
             for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
@@ -380,11 +371,9 @@ class CommonRegression(unittest.TestCase):
         times = pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC")
         doc = {
             "plmn": "P0480", "model": "roca", "eval_split": "valid",
-            "feature_mode": "comb_share",
             "score_series": {
                 "times": [t.isoformat() for t in times],
                 "scores": [0., 2., 2., 1., 0., 0., 0., 0.],
-                "threshold": 99.,  # 구버전 중복값은 평가에 사용하지 않는다.
             },
         }
         gt_doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
@@ -409,14 +398,12 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(row["event_f1"], 1.)
                 self.assertEqual(row["f1"], 1.)
                 exported = predictions.read_json(path)
-                self.assertEqual(exported["score_series"], {
-                    k: v for k, v in doc["score_series"].items() if k != "threshold"
-                })
+                self.assertEqual(exported["score_series"], doc["score_series"])
                 self.assertEqual(exported["threshold"], 1.)
                 self.assertEqual(exported["paper_metrics"]["threshold"], 1.)
                 self.assertNotIn("score_polarity", exported["paper_metrics"])
                 self.assertNotIn("score_polarity", exported)
-                self.assertEqual(exported["feature_mode"], "comb_share")
+                self.assertNotIn("feature_mode", exported)
 
     def test_vus_only_uses_same_warmup_region(self):
         y = np.array([1, 0, 0, 1, 0, 0, 0, 0, 0, 0], bool)

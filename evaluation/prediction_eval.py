@@ -110,16 +110,6 @@ def run_prediction_evaluation(
 
 def update_prediction(path: Path, doc: dict[str, Any]) -> None:
     """평가 중 중단되어도 기존 score JSON이 잘리지 않도록 저장 후 교체한다."""
-    # 기존 prediction 파일을 갱신할 때 사용하지 않는 기본 메타데이터도 제거한다.
-    if doc.get("feature_mode") == "core":
-        doc.pop("feature_mode")
-    # 모든 모델에서 score가 threshold보다 크면 이상이다. 별도 방향 정보는 필요 없다.
-    for metadata in (doc, doc.get("metrics") or {}, doc.get("paper_metrics") or {}):
-        metadata.pop("score_polarity", None)
-    # threshold는 최상위에만 저장한다. 구버전 score_series의 중복 값은 제거한다.
-    (doc.get("score_series") or {}).pop("threshold", None)
-    # 종료한 임계값 비교 실험의 구버전 결과는 prediction을 갱신할 때 제거한다.
-    doc.pop("threshold_evaluation", None)
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(

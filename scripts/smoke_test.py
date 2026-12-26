@@ -228,11 +228,11 @@ def main() -> None:
         assert labels[0]["start"] == times[-1].isoformat()
         assert labels[0]["score"] == 2.
 
-        # 구버전 score_series.threshold보다 최상위 threshold를 우선하며, 0도 유효하다.
-        doc = {"source": "roca", "threshold": 0., "score_series": {"threshold": 99.}}
+        # 최상위 threshold는 0도 유효하며, 값이 없으면 None을 반환한다.
+        doc = {"source": "roca", "threshold": 0.}
         thresholds = thresholds_from_pred_doc(doc)
         assert thresholds["pot"] == 0.
-        assert thresholds_from_pred_doc({"score_series": {"threshold": 99.}})["pot"] is None
+        assert thresholds_from_pred_doc({})["pot"] is None
         doc["score_series"] = {"times": [t.isoformat() for t in times], "scores": [None, 0., 1., 2.]}
         doc["thresholds"] = {**thresholds, "best_f1_point": 1.}
         doc["labels_by_mode"] = {"pot": rebuild_pred_labels_for_threshold(df, doc, 0.), "best_f1_point": labels}
