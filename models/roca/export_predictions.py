@@ -123,7 +123,6 @@ def write_roca_prediction(
         "n_pred_points": int(pred.sum()),
         "n_pred_segments": len(labels),
         "feature_columns": list(feature_columns),
-        "feature_mode": "core",
         "split": split,
         "labels": labels,
         "score_series": {
@@ -137,11 +136,9 @@ def write_roca_prediction(
                 "원본 구현: ruiking04/RoCA."
             ),
         },
-        "score_polarity": "higher_is_anomaly",
         "metrics": {
             "eval_split": "valid",
             "test_held_out": True,
-            "score_polarity": "higher_is_anomaly",
             "score_distribution": eval_bundle.get("score_distribution"),
             "event_score_diagnostics": eval_bundle.get("event_score_diagnostics"),
             "pr_auc": eval_bundle.get("pr_auc"),
@@ -194,7 +191,6 @@ def write_roca_prediction(
             },
             "threshold": float(threshold),
             "threshold_method": "percentile",
-            "score_polarity": "higher_is_anomaly",
             "eval_split": "valid",
             "note": "PA-F1과 Accuracy는 주요 보고에서 제외함",
         },

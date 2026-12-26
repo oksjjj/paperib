@@ -58,6 +58,7 @@ def load_evaluation_input(path: Path):
         raise FileNotFoundError(gt_path)
     times, scores = score_series(doc)
     y = anomaly_mask_for_times(times, load_labels(plmn).get("labels"))
+    # 현재 모델은 모두 score가 클수록 이상이다. 구버전의 반대 방향 점수도 읽을 수 있게 한다.
     polarity = doc.get("score_polarity") or "higher_is_anomaly"
     if polarity not in ("higher_is_anomaly", "lower_is_anomaly"):
         raise ValueError(f"지원하지 않는 score_polarity: {polarity}")
@@ -110,6 +111,13 @@ def run_prediction_evaluation(
 
 def update_prediction(path: Path, doc: dict[str, Any]) -> None:
     """평가 중 중단되어도 기존 score JSON이 잘리지 않도록 저장 후 교체한다."""
+    # 기존 파일을 재평가할 때도 기본값과 같은 메타데이터는 제거한다.
+    # 기본값과 다른 설정은 기존 점수의 해석이 바뀌지 않도록 그대로 유지한다.
+    if doc.get("feature_mode") == "core":
+        doc.pop("feature_mode")
+    for metadata in (doc, doc.get("metrics") or {}, doc.get("paper_metrics") or {}):
+        if metadata.get("score_polarity") == "higher_is_anomaly":
+            metadata.pop("score_polarity")
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(

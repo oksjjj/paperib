@@ -23,6 +23,7 @@ from core.features import (
     local_slot_ids, time_features, fit_robust_scaler,
 )
 from models.clusterae.context import fit_context_segmentation, slot_label
+from models.roca import export_predictions as roca_predictions
 from models.config import (
     AEConfig, ClusterAEConfig, MIN_AE_TRAIN_POINTS, MIN_CONTEXT_COUNT, add_ae_arguments,
     ae_config_values, ae_target_plmns, validate_ae_arguments,
@@ -145,6 +146,25 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(exported["false_alarms_per_day"], 0.)
         self.assertEqual(exported["f1"], 0.)
 
+    def test_roca_prediction_default_metadata(self):
+        times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
+        scores = np.array([0., 2., 3., 0., 0., 0., 0., 0.])
+        vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 2}
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(roca_predictions, "PRED_DIR", folder), \
+                patch.object(metrics, "vus_pr", return_value=vus):
+            path = roca_predictions.write_roca_prediction(
+                plmn="P0480", times_valid=times, scores_valid=scores,
+                y_valid=scores > 1., threshold=1., feature_columns=["M971"],
+                window=2, split={},
+            )
+            exported = predictions.read_json(Path(path))
+        self.assertEqual(exported["feature_columns"], ["M971"])
+        self.assertNotIn("feature_mode", exported)
+        for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
+            self.assertNotIn("score_polarity", metadata)
+        self.assertEqual(exported["n_pred_points"], 2)
+
     def test_point_prf_zero_denominator(self):
         perfect = metrics.point_prf(np.array([0, 1]), np.array([0, 1]))
         self.assertEqual((perfect["precision"], perfect["recall"], perfect["f1"]), (1., 1., 1.))
@@ -257,6 +277,10 @@ class CommonRegression(unittest.TestCase):
             self.assertEqual(payload["labels"][0]["id"], "hour_ae_valid_000001")
             self.assertEqual(payload["labels"][0]["score"], 3.)
             self.assertEqual(payload["n_pred_points"], 2)
+            self.assertEqual(payload["feature_columns"], ["M971"])
+            self.assertNotIn("feature_mode", payload)
+            self.assertNotIn("score_polarity", payload)
+            self.assertNotIn("score_polarity", predictions.paper_metric_payload(bundle))
             path = Path(predictions.save_prediction(payload, root))
             gt = root / "P0480_labels.json"
             gt.write_text("{}", encoding="utf-8")
@@ -283,6 +307,8 @@ class CommonRegression(unittest.TestCase):
         original = {
             "plmn": "P0480", "model": "cluster_ae", "eval_split": "valid",
             "threshold": 2., "threshold_method": "saved", "labels": [],
+            "feature_columns": ["M971"], "feature_mode": "core",
+            "score_polarity": "higher_is_anomaly",
             "training": {"checkpoint": "original.pt"},
             "updated_at": "original",
             "score_series": {
@@ -290,8 +316,9 @@ class CommonRegression(unittest.TestCase):
                 "raw_reconstruction_mse": scores, "context_ids": [0] * 10,
             },
             "metrics": {"event_f1": 1., "event_precision": 1., "event_recall": 1.,
-                        "extra": "preserve"},
-            "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.}},
+                        "extra": "preserve", "score_polarity": "higher_is_anomaly"},
+            "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.},
+                              "score_polarity": "higher_is_anomaly"},
             "threshold_evaluation": {"methods": [{
                 "key": "saved", "label": "saved", "kind": "mean_sigma",
                 "thresholds_by_context": {"0": 2.}, "event_f1": 1.,
@@ -313,6 +340,10 @@ class CommonRegression(unittest.TestCase):
             exported = predictions.read_json(path)
             for key in ("score_series", "threshold", "threshold_method", "labels", "training", "updated_at"):
                 self.assertEqual(exported[key], original[key])
+            self.assertEqual(exported["feature_columns"], original["feature_columns"])
+            self.assertNotIn("feature_mode", exported)
+            for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
+                self.assertNotIn("score_polarity", metadata)
             self.assertEqual(exported["metrics"]["extra"], "preserve")
             self.assertEqual(exported["metrics"]["n_eval"], 8)
             self.assertEqual(exported["metrics"]["tn"], 8)
@@ -347,6 +378,7 @@ class CommonRegression(unittest.TestCase):
         doc = {
             "plmn": "P0480", "model": "roca", "eval_split": "valid",
             "score_polarity": "lower_is_anomaly",
+            "feature_mode": "comb_share",
             "score_series": {
                 "times": [t.isoformat() for t in times],
                 "scores": [0., -2., -2., 0., 0., 0., 0., 0.],
@@ -378,6 +410,8 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(exported["score_series"], doc["score_series"])
                 self.assertEqual(exported["paper_metrics"]["threshold"], -1.)
                 self.assertEqual(exported["paper_metrics"]["score_polarity"], "lower_is_anomaly")
+                self.assertEqual(exported["score_polarity"], "lower_is_anomaly")
+                self.assertEqual(exported["feature_mode"], "comb_share")
 
     def test_vus_only_uses_same_warmup_region(self):
         y = np.array([1, 0, 0, 1, 0, 0, 0, 0, 0, 0], bool)

@@ -69,11 +69,14 @@ def evaluate_file(path: Path, *, vus_window: int | None = None):
         bundle, eval_split="valid", threshold=threshold,
         threshold_method=doc.get("threshold_method") or (doc.get("paper_metrics") or {}).get("threshold_method"),
     )
-    paper["score_polarity"] = polarity
+    if polarity == "lower_is_anomaly":
+        paper["score_polarity"] = polarity
 
-    # 모델별 메타데이터, score, 예측 이벤트, checkpoint는 변경하지 않는다.
+    # score, 예측 이벤트, checkpoint 및 모델별 학습 정보는 변경하지 않는다.
     doc["metrics"] = {**(doc.get("metrics") or {}), **flat}
     doc["paper_metrics"] = {**(doc.get("paper_metrics") or {}), **paper}
+    if polarity == "higher_is_anomaly":
+        doc["paper_metrics"].pop("score_polarity", None)
     evaluated_at = datetime.now(timezone.utc).isoformat()
     doc["metrics_evaluated_at"] = evaluated_at
     doc["vus_evaluated_at"] = evaluated_at

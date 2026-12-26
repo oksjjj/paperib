@@ -168,7 +168,6 @@ def paper_metric_payload(
         "event_score_diagnostics": bundle.get("event_score_diagnostics"),
         "threshold": thr,
         "threshold_method": threshold_method,
-        "score_polarity": "higher_is_anomaly",
         "eval_split": eval_split,
         "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     }
@@ -192,9 +191,8 @@ def prediction_payload(
         "plmn": plmn, "source": source, "model": model,
         "run_name": run_name, "eval_split": eval_split,
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "score_polarity": "higher_is_anomaly",
         "threshold": float(threshold), "threshold_method": threshold_method,
-        "feature_columns": list(feature_columns), "feature_mode": "core",
+        "feature_columns": list(feature_columns),
         "n_scores": int(np.isfinite(scores).sum()),
         "n_pred_points": int(pred.sum()), "n_pred_segments": len(labels),
         "split": split, "labels": labels, "metrics": metric_payload(bundle),
