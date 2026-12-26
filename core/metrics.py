@@ -465,10 +465,16 @@ def evaluation_input_signature(y_true: np.ndarray, scores: np.ndarray) -> str:
 def evaluation_slice(finite: np.ndarray) -> slice:
     """유효 score의 boolean mask에서 초기 warm-up을 제외할 범위를 정한다.
 
-    첫 유효 score부터 끝까지의 slice를 반환한다. 유효 score가 없으면 전체 범위를 반환한다.
-    예: [False, False, True, True] → slice(2, None)
+    window를 구성할 과거 데이터가 부족한 초기 warm-up 구간의 score는 NaN이다.
+    np.isfinite(scores)를 적용하면 NaN은 False, 유효 score는 True가 된다.
+    첫 True 이전의 구간만 평가에서 제외하며, 중간의 False는 시간축 유지를 위해 남겨 둔다.
+    유효 score가 하나도 없으면 전체 범위를 반환한다.
     """
+    # np.flatnonzero(): True인 위치의 인덱스를 1차원 배열로 반환한다.
+    # 예: finite = [False, False, True, True] → indices = [2, 3].
     indices = np.flatnonzero(finite)
+    # slice(2, None)은 인덱스 2부터 배열 끝까지 선택한다.
+    # GT와 score에 같은 slice를 적용하여 초기 warm-up만 제외한다.
     return slice(int(indices[0]) if indices.size else 0, None)
 
 
