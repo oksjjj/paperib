@@ -64,6 +64,13 @@ def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any
         "threshold": threshold,
         "n_scores": int(np.isfinite(scores).sum()),
         "n_gt_points": flat["tp"] + flat["fn"],
+        # flat.items(): 평가 지표 dict의 (키, 값) 쌍을 하나씩 가져온다.
+        # {key: value for ... if ...}: 제외 목록에 없는 항목만 새 dict에 담는다.
+        # 예: flat = {"primary_metric": "vus_pr", "vus_pr": 0.85, "f1": 0.72}
+        #     제외 후 {"vus_pr": 0.85, "f1": 0.72}.
+        # 앞의 **는 이 dict를 row 내부에 펼쳐 각 평가 지표를 개별 항목으로 추가한다.
+        # 대표 지표 이름, 입력 해시, score 분포·이벤트별 상세 진단은 prediction JSON에는
+        # 유지하되 사업자/모델 간 성능 비교용 CSV/JSON 요약에는 포함하지 않는다.
         **{key: value for key, value in flat.items()
            if key not in ("primary_metric", "evaluation_input_signature",
                           "score_distribution", "event_score_diagnostics")},
