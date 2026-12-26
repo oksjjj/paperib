@@ -48,7 +48,7 @@ def score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:
 
 
 def load_evaluation_input(path: Path):
-    """저장된 점수 시간축에 현재 전문가 GT를 정렬하고 score 방향을 통일한다."""
+    """저장된 score의 시간축에 현재 전문가 GT를 정렬한다."""
     doc = read_json(path)
     if (doc.get("eval_split") or "valid") != "valid":
         raise ValueError("VALID prediction만 평가할 수 있습니다")
@@ -58,13 +58,7 @@ def load_evaluation_input(path: Path):
         raise FileNotFoundError(gt_path)
     times, scores = score_series(doc)
     y = anomaly_mask_for_times(times, load_labels(plmn).get("labels"))
-    # 현재 모델은 모두 score가 클수록 이상이다. 구버전의 반대 방향 점수도 읽을 수 있게 한다.
-    polarity = doc.get("score_polarity") or "higher_is_anomaly"
-    if polarity not in ("higher_is_anomaly", "lower_is_anomaly"):
-        raise ValueError(f"지원하지 않는 score_polarity: {polarity}")
-    if polarity == "lower_is_anomaly":
-        scores = -scores
-    return doc, plmn, y, scores, polarity
+    return doc, plmn, y, scores
 
 
 def add_prediction_arguments(parser: argparse.ArgumentParser) -> None:
@@ -116,13 +110,12 @@ def run_prediction_evaluation(
 
 def update_prediction(path: Path, doc: dict[str, Any]) -> None:
     """평가 중 중단되어도 기존 score JSON이 잘리지 않도록 저장 후 교체한다."""
-    # 기존 파일을 재평가할 때도 기본값과 같은 메타데이터는 제거한다.
-    # 기본값과 다른 설정은 기존 점수의 해석이 바뀌지 않도록 그대로 유지한다.
+    # 기존 prediction 파일을 갱신할 때 사용하지 않는 기본 메타데이터도 제거한다.
     if doc.get("feature_mode") == "core":
         doc.pop("feature_mode")
+    # 모든 모델에서 score가 threshold보다 크면 이상이다. 별도 방향 정보는 필요 없다.
     for metadata in (doc, doc.get("metrics") or {}, doc.get("paper_metrics") or {}):
-        if metadata.get("score_polarity") == "higher_is_anomaly":
-            metadata.pop("score_polarity")
+        metadata.pop("score_polarity", None)
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(

@@ -373,15 +373,14 @@ class CommonRegression(unittest.TestCase):
             self.assertTrue(pd.isna(summary.loc[0, "event_f1"]))
             self.assertEqual(summary.loc[0, "false_alarms_per_day"], 0.)
 
-    def test_reevaluation_score_polarity_and_missing_threshold(self):
+    def test_reevaluation_without_polarity_and_missing_threshold(self):
         times = pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC")
         doc = {
             "plmn": "P0480", "model": "roca", "eval_split": "valid",
-            "score_polarity": "lower_is_anomaly",
             "feature_mode": "comb_share",
             "score_series": {
                 "times": [t.isoformat() for t in times],
-                "scores": [0., -2., -2., 0., 0., 0., 0., 0.],
+                "scores": [0., 2., 2., 1., 0., 0., 0., 0.],
             },
         }
         gt_doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
@@ -400,7 +399,7 @@ class CommonRegression(unittest.TestCase):
                     eval_metrics.evaluate_file(path)
                 calculate.assert_not_called()
                 self.assertEqual(path.read_bytes(), before)
-                doc["threshold"] = -1.
+                doc["threshold"] = 1.
                 path.write_text(json.dumps(doc), encoding="utf-8")
                 row, methods = eval_metrics.evaluate_file(path)
                 self.assertEqual(row["event_f1"], 1.)
@@ -408,9 +407,9 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(methods, [])
                 exported = predictions.read_json(path)
                 self.assertEqual(exported["score_series"], doc["score_series"])
-                self.assertEqual(exported["paper_metrics"]["threshold"], -1.)
-                self.assertEqual(exported["paper_metrics"]["score_polarity"], "lower_is_anomaly")
-                self.assertEqual(exported["score_polarity"], "lower_is_anomaly")
+                self.assertEqual(exported["paper_metrics"]["threshold"], 1.)
+                self.assertNotIn("score_polarity", exported["paper_metrics"])
+                self.assertNotIn("score_polarity", exported)
                 self.assertEqual(exported["feature_mode"], "comb_share")
 
     def test_vus_only_uses_same_warmup_region(self):
@@ -421,7 +420,7 @@ class CommonRegression(unittest.TestCase):
             path = Path(folder) / "P0480_roca.json"
             path.write_text("{}", encoding="utf-8")
             with patch.object(eval_vus, "load_evaluation_input",
-                              return_value=({"model": "roca"}, "P0480", y, scores, "higher_is_anomaly")), \
+                              return_value=({"model": "roca"}, "P0480", y, scores)), \
                     patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
                 row = eval_vus.evaluate_file(path)
                 np.testing.assert_array_equal(calculate.call_args.args[0], y[2:])

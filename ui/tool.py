@@ -54,8 +54,6 @@ SCORE_ALIGNMENT_TOLERANCE_NS = pd.Timedelta(minutes=SAMPLE_MINUTES).value
 MAX_DETAILED_OVERLAY_EDGES = 16
 MAX_LABEL_SUMMARY_METRICS = 4
 MAX_LABEL_SUMMARY_NOTE_CHARS = 40
-# 이전 RoCA 결과의 log 변환에서 log(0)을 방지하는 UI 호환용 하한.
-LEGACY_ENERGY_LOG_FLOOR = 1e-15
 # 모델 목록에 표시하는 순서. 여기에 없는 모델은 마지막에 표시한다.
 MODEL_FAMILY_ORDER = ("cluster", "hour", "time", "roca")
 
@@ -608,7 +606,6 @@ def load_predictions(
     doc.setdefault("plmn", plmn)
     doc.setdefault("source", source)
     doc.setdefault("labels", [])
-    _migrate_anomalytransformer_score_scale(doc)
     # hover마다 ISO 시간을 다시 파싱하지 않도록 prediction을 읽을 때 score 시간 인덱스를 한 번만 만든다.
     _ensure_score_index(doc)
     return doc
@@ -787,40 +784,10 @@ def adjust_predicts(pred: np.ndarray, label: np.ndarray) -> np.ndarray:
     return predict
 
 
-def score_higher_is_anomaly(
-    predictions: dict[str, Any] | None = None,
-    *,
-    source: str | None = None,
-) -> bool:
-    """현재 prediction score가 클수록 이상인지 작을수록 이상인지 판별한다."""
-    if predictions is None and source is None:
-        return True
-    pol = str((predictions or {}).get("score_polarity") or "")
-    if pol in ("higher_is_anomaly", "high", "gt"):
-        return True
-    if pol in ("lower_is_anomaly", "low", "lt"):
-        return False
-    return True
-
-
-def is_anomalous_score(
-    score: float | np.ndarray,
-    threshold: float,
-    *,
-    higher_is_anomaly: bool = True,
-) -> bool | np.ndarray:
-    """현재 score polarity를 고려해 한 score가 threshold를 넘는 anomaly인지 판단한다."""
-    if higher_is_anomaly:
-        return score > threshold
-    return score < threshold
-
-
 def compute_detection_metrics(
     score: np.ndarray,
     y_true: np.ndarray,
     threshold: float | None,
-    *,
-    higher_is_anomaly: bool = True,
 ) -> dict[str, Any]:
     """현재 threshold에서 point-wise와 point-adjusted precision/recall/F1을 계산한다."""
     score = np.asarray(score, dtype=np.float64).reshape(-1)
@@ -830,7 +797,6 @@ def compute_detection_metrics(
         "threshold": threshold,
         "n_scored": int(np.isfinite(score).sum()),
         "n_gt": int(y.sum()),
-        "higher_is_anomaly": bool(higher_is_anomaly),
     }
     if threshold is None or not np.isfinite(score).any():
         out["point"] = None
@@ -838,9 +804,7 @@ def compute_detection_metrics(
         return out
     ok = np.isfinite(score)
     pred = np.zeros(n, dtype=bool)
-    pred[ok] = is_anomalous_score(
-        score[ok], float(threshold), higher_is_anomaly=higher_is_anomaly
-    )
+    pred[ok] = score[ok] > float(threshold)
     if ok.any():
         first = int(np.flatnonzero(ok)[0])
         pred_e, y_e = pred[first:], y[first:]
@@ -860,7 +824,6 @@ def best_f1_thresholds(
     y_true: np.ndarray,
     *,
     n_steps: int = 200,
-    higher_is_anomaly: bool = True,
 ) -> dict[str, tuple[float | None, dict[str, Any] | None]]:
     """한 threshold grid에서 point-F1과 PA-F1 oracle을 함께 찾는다."""
     score = np.asarray(score, dtype=np.float64).reshape(-1)
@@ -876,7 +839,7 @@ def best_f1_thresholds(
     best = {key: (lo, None) for key in keys}
     best_f1 = {key: -1.0 for key in keys}
     for thr in thresholds:
-        live = compute_detection_metrics(values, actual, float(thr), higher_is_anomaly=higher_is_anomaly)
+        live = compute_detection_metrics(values, actual, float(thr))
         for key in keys:
             f1 = float((live.get(key) or {}).get("f1") or -1.0)
             if lo >= hi or f1 > best_f1[key]:
@@ -955,7 +918,6 @@ def paper_metrics_from_flat_metrics(
         },
         "threshold": threshold if threshold is not None else m.get("threshold"),
         "threshold_method": threshold_method or m.get("threshold_method"),
-        "score_polarity": m.get("score_polarity") or "higher_is_anomaly",
         "eval_split": m.get("eval_split") or eval_split,
         "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     }
@@ -966,7 +928,6 @@ def compute_vus_paper_metrics(
     scores: np.ndarray,
     threshold: float,
     *,
-    higher_is_anomaly: bool = True,
     eval_split: str = "valid",
     threshold_method: str | None = None,
     window: int | None = None,
@@ -978,9 +939,6 @@ def compute_vus_paper_metrics(
     if n == 0:
         return None
     thr = float(threshold)
-    if not higher_is_anomaly:
-        s = -s
-        thr = -thr
     try:
         from core.metrics import evaluate_valid
 
@@ -1128,8 +1086,6 @@ def thresholds_from_pred_doc(predictions: dict[str, Any]) -> dict[str, float | N
     if pot is None and method in ("percentile", "energy_percentile", "pot"):
         # 일부 기존 baseline은 TRAIN percentile threshold를 metrics.threshold에 저장한다.
         pot = _as_float(m.get("threshold"))
-    if pot is None and predictions.get("score_scale") == "log10_thr_over_energy":
-        pot = 0.0
     if pot is None and method in ("percentile", "energy_percentile"):
         pot = _as_float(m.get("energy_threshold"))
     # 이전 enrich 단계에서 캐시한 primary threshold가 있으면 mode 변경에도 그대로 유지한다.
@@ -1201,10 +1157,7 @@ def rebuild_pred_labels_for_threshold(
     score = df[ANOMALY_SCORE_KEY].to_numpy(dtype=np.float64)
     ok = np.isfinite(score)
     mask = np.zeros(len(df), dtype=bool)
-    higher = score_higher_is_anomaly(predictions)
-    mask[ok] = is_anomalous_score(
-        score[ok], float(threshold), higher_is_anomaly=higher
-    )
+    mask[ok] = score[ok] > float(threshold)
     return mask_to_pred_labels(
         mask,
         df["time"],
@@ -1269,13 +1222,12 @@ def enrich_predictions_for_ui(
     else:
         score_e = np.array([], dtype=np.float64)
 
-    higher = score_higher_is_anomaly(doc)
     if ANOMALY_SCORE_KEY in df.columns and region_valid.any() and y_full[region_valid].any():
         score_all = df[ANOMALY_SCORE_KEY].to_numpy(dtype=np.float64)
         s_val = score_all[region_valid]
         y_val = y_full[region_valid]
         # point-F1 oracle은 VALID에서 실시간 계산하고, PA oracle은 저장된 값이 있으면 이를 사용한다.
-        oracle = best_f1_thresholds(s_val, y_val, higher_is_anomaly=higher)
+        oracle = best_f1_thresholds(s_val, y_val)
         thresholds["best_f1_point"] = oracle["point"][0]
         if thresholds.get("best_f1") is None:
             thresholds["best_f1"] = oracle["point_adjust"][0]
@@ -1289,7 +1241,6 @@ def enrich_predictions_for_ui(
                 score_e[region],
                 y_full[region],
                 mthr,
-                higher_is_anomaly=higher,
             )
 
     # threshold mode별 prediction label은 전체 시계열 기준으로 유지하며 metric split에 맞춰 잘라내지 않는다.
@@ -1380,7 +1331,6 @@ def enrich_predictions_for_ui(
             y_reg,
             s_reg,
             float(thr),
-            higher_is_anomaly=higher,
             eval_split=split_choice,
             threshold_method=str(doc.get("threshold_method") or mode),
             window=win,
@@ -1508,79 +1458,6 @@ def apply_threshold_mode(
     doc["score_series"] = ss
     doc["n_pred_segments"] = len(active)
     return doc
-
-
-def _migrate_anomalytransformer_score_scale(doc: dict[str, Any]) -> None:
-    """과거 Anomaly Transformer score 형식을 현재 UI score scale로 변환한다."""
-    source = str(doc.get("source") or "")
-    is_at = doc.get("model") == "anomalytransformer" or source.startswith(
-        "anomalytransformer"
-    )
-    if not is_at:
-        return
-    if doc.get("score_scale") == "log10_thr_over_energy":
-        return
-    ss = doc.get("score_series") or {}
-    scores_raw = ss.get("scores") or []
-    if not scores_raw:
-        return
-    energy_thr = doc.get("energy_threshold")
-    thr = doc.get("threshold")
-    if energy_thr is None and thr is not None:
-        # 과거 Anomaly Transformer 형식에서는 UI threshold가 -energy_threshold로 저장되었다.
-        energy_thr = abs(float(thr))
-    if energy_thr is None or not (float(energy_thr) > 0):
-        return
-    energy_thr = float(energy_thr)
-    # 과거 형식의 score는 -energy이므로 현재 score 방향과 맞추기 위한 변환이 필요하다.
-    energies: list[float] = []
-    for v in scores_raw:
-        if v is None:
-            energies.append(float("nan"))
-        else:
-            energies.append(max(-float(v), 0.0))
-    thr_c = max(energy_thr, LEGACY_ENERGY_LOG_FLOOR)
-    new_scores: list[float | None] = []
-    for e in energies:
-        if e != e:  # NaN
-            new_scores.append(None)
-        else:
-            new_scores.append(float(np.log10(thr_c) - np.log10(max(e, LEGACY_ENERGY_LOG_FLOOR))))
-    ss = dict(ss)
-    ss["scores"] = new_scores
-    ss["threshold"] = 0.0
-    ss["note"] = (
-        "점수 = log10(energy_threshold) − log10(energy); "
-        "클수록 정상; 점수가 0보다 작으면 이상"
-    )
-    doc["score_series"] = ss
-    doc["threshold"] = 0.0
-    doc["energy_threshold"] = energy_thr
-    doc["score_polarity"] = "log10_thr_over_energy"
-    doc["score_scale"] = "log10_thr_over_energy"
-    # score scale을 바꾼 뒤 기존 segment 대표 score도 새 scale에 맞춰 다시 계산한다.
-    times = ss.get("times") or []
-    if times and new_scores:
-        t_ns = (
-            pd.to_datetime(times, utc=True, errors="coerce")
-            .to_numpy(dtype="datetime64[ns]")
-            .astype(np.int64, copy=False)
-        )
-        sc = np.asarray(
-            [np.nan if v is None else float(v) for v in new_scores],
-            dtype=np.float64,
-        )
-        for item in doc.get("labels") or []:
-            try:
-                s = int(pd.to_datetime(item["start"], utc=True).value)
-                e = int(pd.to_datetime(item["end"], utc=True).value)
-            except (ValueError, TypeError, KeyError):
-                continue
-            mask = (t_ns >= s) & (t_ns <= e) & np.isfinite(sc)
-            if np.any(mask):
-                item["score"] = float(np.min(sc[mask]))
-    # score migration 뒤 이전 시간 인덱스는 무효이므로 삭제해 다음 접근 때 다시 만든다.
-    doc.pop("_score_index", None)
 
 
 def _ensure_score_index(predictions: dict[str, Any] | None) -> dict[str, Any] | None:

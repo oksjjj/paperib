@@ -1636,9 +1636,6 @@ def _build_graph(
                 thr = float(preds["threshold"])
             if thr is not None:
                 meta["score_threshold"] = thr
-            meta["score_polarity"] = str(
-                preds.get("score_polarity") or "higher_is_anomaly"
-            )
     if click_mode == "label_range" and state.get("label_range_anchor") is not None:
         meta["pending_range_start"] = str(
             to_plot_time(state["label_range_anchor"])
@@ -2058,12 +2055,7 @@ def _hover_panel_at_row(row: pd.Series):
         elif preds.get("threshold") is not None:
             thr = float(preds["threshold"])
         thr_txt = f"  (임계값={thr:.2f})" if thr is not None else ""
-        higher = True
-        pol = str(preds.get("score_polarity") or "")
-        if pol in ("lower_is_anomaly", "low", "lt"):
-            higher = False
-        anomalous = (score > thr) if higher else (score < thr)
-        flag = " · 이상" if thr is not None and anomalous else ""
+        flag = " · 이상" if thr is not None and score > thr else ""
         score_block = html.Div(
             f"이상 점수 = {score:.2f}{thr_txt}{flag}",
             style={
@@ -7079,7 +7071,6 @@ app.clientside_callback(
                     if (meta.score_threshold != null) {
                         cache.score_threshold = meta.score_threshold;
                     }
-                    if (meta.score_polarity) cache.score_polarity = meta.score_polarity;
                     window.__plotHoverCache = cache;
                 }
             };
@@ -7452,13 +7443,7 @@ app.clientside_callback(
                             var thr = cache.score_threshold;
                             if (typeof thr === 'number' && isFinite(thr)) {
                                 scoreLine += ' · thr ' + formatScoreNumber(thr);
-                                var higher = !(
-                                    cache.score_polarity === 'lower_is_anomaly'
-                                    || cache.score_polarity === 'low'
-                                    || cache.score_polarity === 'lt'
-                                );
-                                var hitThr = higher ? (score > thr) : (score < thr);
-                                if (hitThr) scoreLine += ' · 이상';
+                                if (score > thr) scoreLine += ' · 이상';
                             }
                             lines.push(scoreLine);
                         }
@@ -7784,9 +7769,6 @@ app.clientside_callback(
                     if (meta.score_threshold != null) {
                         cache.score_threshold = meta.score_threshold;
                     }
-                    if (meta.score_polarity) {
-                        cache.score_polarity = meta.score_polarity;
-                    }
                     if (meta.hover_cache_seq != null) cache.seq = meta.hover_cache_seq;
                     window.__plotHoverCache = cache;
                     return cache;
@@ -7900,15 +7882,7 @@ app.clientside_callback(
                     text += '\\n이상 점수 = ' + formatScoreNumber(score);
                     if (thr != null) {
                         text += '\\nthreshold = ' + formatScoreNumber(thr);
-                        // paperib 기본 규칙은 score가 클수록 anomaly에 가깝다는 것이다.
-                        var higher = true;
-                        if (cache.score_polarity === 'lower_is_anomaly'
-                            || cache.score_polarity === 'low'
-                            || cache.score_polarity === 'lt') {
-                            higher = false;
-                        }
-                        var hit = higher ? (score > thr) : (score < thr);
-                        if (hit) text += ' · 이상';
+                        if (score > thr) text += ' · 이상';
                     }
                     return text;
                 }
@@ -8046,9 +8020,6 @@ app.clientside_callback(
                     }
                     if (meta.score_threshold != null) {
                         cache.score_threshold = meta.score_threshold;
-                    }
-                    if (meta.score_polarity) {
-                        cache.score_polarity = meta.score_polarity;
                     }
                     if (meta.hover_cache_seq != null) cache.seq = meta.hover_cache_seq;
                     window.__plotHoverCache = cache;

@@ -34,7 +34,7 @@ from evaluation.prediction_eval import (
 
 
 def evaluate_file(path: Path, *, vus_window: int | None = None, reuse_own_metrics: bool = False) -> dict[str, Any]:
-    doc, plmn, y, scores, _ = load_evaluation_input(path)
+    doc, plmn, y, scores = load_evaluation_input(path)
     finite = np.isfinite(scores)
     region = evaluation_slice(finite)
     y_eval, scores_eval = y[region], scores[region]

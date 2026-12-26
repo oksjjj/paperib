@@ -209,6 +209,25 @@ def main() -> None:
 
     check("UI 퍼사드 import", _ui_facades)
 
+    def _ui_score_rule() -> None:
+        import pandas as pd
+        from ui.tool import ANOMALY_SCORE_KEY, compute_detection_metrics, rebuild_pred_labels_for_threshold
+
+        scores = np.array([np.nan, 0., 1., 2.])
+        y = np.array([False, False, False, True])
+        result = compute_detection_metrics(scores, y, 1.)
+        assert result["point"]["f1"] == 1.
+        assert result["n_pred"] == 1
+
+        times = pd.date_range("2026-01-01", periods=len(scores), freq="5min", tz="UTC")
+        df = pd.DataFrame({"time": times, ANOMALY_SCORE_KEY: scores})
+        labels = rebuild_pred_labels_for_threshold(df, {"source": "roca"}, 1.)
+        assert len(labels) == 1
+        assert labels[0]["start"] == times[-1].isoformat()
+        assert labels[0]["score"] == 2.
+
+    check("UI 이상 점수와 threshold 비교", _ui_score_rule)
+
     if DATA_DIR.exists() and any(DATA_DIR.glob("*.csv")):
         def _data_load() -> None:
             plmn = PAPER_PLMNS[0]

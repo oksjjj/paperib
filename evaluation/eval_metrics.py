@@ -47,7 +47,7 @@ def _refresh_saved_thresholds(doc, plmn, y, vus_pr, evaluated_at):
 
 
 def evaluate_file(path: Path, *, vus_window: int | None = None):
-    doc, plmn, y, scores, polarity = load_evaluation_input(path)
+    doc, plmn, y, scores = load_evaluation_input(path)
     # 평가할 score/threshold가 없으면 정상으로 간주하지 않고 오류로 처리한다.
     if not np.isfinite(scores).any():
         raise ValueError("유효한 anomaly score가 없습니다")
@@ -60,23 +60,18 @@ def evaluate_file(path: Path, *, vus_window: int | None = None):
     if threshold is None or not np.isfinite(float(threshold)):
         raise ValueError("저장된 threshold가 없거나 유효하지 않습니다")
     threshold = float(threshold)
-    eval_threshold = -threshold if polarity == "lower_is_anomaly" else threshold
 
     # 학습 때 사용한 공통 함수로 warm-up 처리와 모든 지표의 계산 기준을 맞춘다.
-    bundle = evaluate_valid(y, scores, eval_threshold, vus_window=vus_window)
+    bundle = evaluate_valid(y, scores, threshold, vus_window=vus_window)
     flat = metric_payload(bundle)
     paper = paper_metric_payload(
         bundle, eval_split="valid", threshold=threshold,
         threshold_method=doc.get("threshold_method") or (doc.get("paper_metrics") or {}).get("threshold_method"),
     )
-    if polarity == "lower_is_anomaly":
-        paper["score_polarity"] = polarity
 
     # score, 예측 이벤트, checkpoint 및 모델별 학습 정보는 변경하지 않는다.
     doc["metrics"] = {**(doc.get("metrics") or {}), **flat}
     doc["paper_metrics"] = {**(doc.get("paper_metrics") or {}), **paper}
-    if polarity == "higher_is_anomaly":
-        doc["paper_metrics"].pop("score_polarity", None)
     evaluated_at = datetime.now(timezone.utc).isoformat()
     doc["metrics_evaluated_at"] = evaluated_at
     doc["vus_evaluated_at"] = evaluated_at
