@@ -4,8 +4,7 @@
   "model": "dual_point_ae",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:14:13.577873+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:26:10.658085+00:00",
   "threshold": 3.0,
   "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -20,7 +19,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 402,
   "n_pred_segments": 313,
@@ -17940,7 +17938,6 @@
       -0.039072389386457275,
       -0.06420687914839279
     ],
-    "threshold": 3.0,
     "raw_reconstruction_mse": [
       1.3795809081784682e-06,
       1.674241275395616e-06,
@@ -25504,6 +25501,23 @@
       "seed": 2
     },
     "window": 12,
+    "temporal_architecture": "LSTM",
+    "point_architecture": "MLP",
+    "timeseries_base_columns": [
+      "M971"
+    ],
+    "feature_base_columns": [
+      "M185",
+      "M855",
+      "M965",
+      "M162",
+      "M843",
+      "M430",
+      "M874",
+      "M037",
+      "M419",
+      "M618"
+    ],
     "time_encoding": "하루 시각의 sin/cos",
     "n_train": 22632,
     "n_removed_stage1": 1132,
@@ -25522,7 +25536,314 @@
     "r_auc_pr": 0.7590674129974364,
     "auc_pr": 0.8329857657757596,
     "vus_window": 1,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.8329857657757596,
+    "event": {
+      "f1": 0.13134328358208955,
+      "precision": 0.07028753993610223,
+      "recall": 1.0,
+      "n_gt_events": 22,
+      "n_pred_events": 313,
+      "n_hit_gt": 22,
+      "n_hit_pred": 22
+    },
+    "point": {
+      "precision": 0.14427860696517414,
+      "recall": 0.9666666666666667,
+      "f1": 0.2510822510822511,
+      "TP": 58,
+      "FP": 344,
+      "FN": 2,
+      "TN": 7140
+    },
+    "operational": {
+      "false_alarms_per_day": 11.109225874867445,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 291,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 22,
+      "n_detected": 22,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.05328738069989396,
+      "q50": -0.04591708346728092,
+      "q90": 0.053365693249020005,
+      "q95": 3.9149134072392253,
+      "q99": 1540.4744972863289,
+      "max": 1128237375692.3643
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 1570,
+        "end_index": 1575,
+        "length_points": 6,
+        "detected": true,
+        "n_pred_points": 5,
+        "max_score": 3253.9780173314466,
+        "mean_score": 1882.951449045987,
+        "max_score_percentile": 0.9923117709437964,
+        "mean_score_percentile": 0.9907211028632026
+      },
+      {
+        "event_id": 2,
+        "start_index": 2048,
+        "end_index": 2062,
+        "length_points": 15,
+        "detected": true,
+        "n_pred_points": 15,
+        "max_score": 1128237375692.3643,
+        "mean_score": 154437158704.07922,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 0.9997348886532343
+      },
+      {
+        "event_id": 3,
+        "start_index": 2780,
+        "end_index": 2780,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 37518.13642514019,
+        "mean_score": 37518.13642514019,
+        "max_score_percentile": 0.9929745493107105,
+        "mean_score_percentile": 0.9929745493107105
+      },
+      {
+        "event_id": 4,
+        "start_index": 2985,
+        "end_index": 2986,
+        "length_points": 2,
+        "detected": true,
+        "n_pred_points": 2,
+        "max_score": 1264016.0529489147,
+        "mean_score": 684416.8908878458,
+        "max_score_percentile": 0.9950954400848356,
+        "mean_score_percentile": 0.9949628844114529
+      },
+      {
+        "event_id": 5,
+        "start_index": 3280,
+        "end_index": 3282,
+        "length_points": 3,
+        "detected": true,
+        "n_pred_points": 3,
+        "max_score": 57200664.24645601,
+        "mean_score": 19775942.438756865,
+        "max_score_percentile": 0.9980116648992576,
+        "mean_score_percentile": 0.9974814422057264
+      },
+      {
+        "event_id": 6,
+        "start_index": 3284,
+        "end_index": 3284,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 450110.15806698636,
+        "mean_score": 450110.15806698636,
+        "max_score_percentile": 0.9941675503711559,
+        "mean_score_percentile": 0.9941675503711559
+      },
+      {
+        "event_id": 7,
+        "start_index": 3287,
+        "end_index": 3287,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 1411936.7726591527,
+        "mean_score": 1411936.7726591527,
+        "max_score_percentile": 0.9953605514316013,
+        "mean_score_percentile": 0.9953605514316013
+      },
+      {
+        "event_id": 8,
+        "start_index": 3289,
+        "end_index": 3289,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 160308.38113098996,
+        "mean_score": 160308.38113098996,
+        "max_score_percentile": 0.9937698833510075,
+        "mean_score_percentile": 0.9937698833510075
+      },
+      {
+        "event_id": 9,
+        "start_index": 3575,
+        "end_index": 3578,
+        "length_points": 4,
+        "detected": true,
+        "n_pred_points": 4,
+        "max_score": 2172.842568603777,
+        "mean_score": 1621.048535974978,
+        "max_score_percentile": 0.991118769883351,
+        "mean_score_percentile": 0.9899257688229056
+      },
+      {
+        "event_id": 10,
+        "start_index": 4141,
+        "end_index": 4144,
+        "length_points": 4,
+        "detected": true,
+        "n_pred_points": 4,
+        "max_score": 36822600.404749885,
+        "mean_score": 20993259.224929526,
+        "max_score_percentile": 0.9978791092258749,
+        "mean_score_percentile": 0.9976139978791092
+      },
+      {
+        "event_id": 11,
+        "start_index": 4424,
+        "end_index": 4424,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 2941119.7350472347,
+        "mean_score": 2941119.7350472347,
+        "max_score_percentile": 0.9966861081654295,
+        "mean_score_percentile": 0.9966861081654295
+      },
+      {
+        "event_id": 12,
+        "start_index": 4703,
+        "end_index": 4709,
+        "length_points": 7,
+        "detected": true,
+        "n_pred_points": 6,
+        "max_score": 2844.2946424499305,
+        "mean_score": 1531.0850091468697,
+        "max_score_percentile": 0.9920466595970308,
+        "mean_score_percentile": 0.9899257688229056
+      },
+      {
+        "event_id": 13,
+        "start_index": 5602,
+        "end_index": 5602,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 104819.90451888308,
+        "mean_score": 104819.90451888308,
+        "max_score_percentile": 0.9933722163308589,
+        "mean_score_percentile": 0.9933722163308589
+      },
+      {
+        "event_id": 14,
+        "start_index": 5870,
+        "end_index": 5870,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 2176573.061350085,
+        "mean_score": 2176573.061350085,
+        "max_score_percentile": 0.9960233297985154,
+        "mean_score_percentile": 0.9960233297985154
+      },
+      {
+        "event_id": 15,
+        "start_index": 6054,
+        "end_index": 6054,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 554916.2457523396,
+        "mean_score": 554916.2457523396,
+        "max_score_percentile": 0.9944326617179216,
+        "mean_score_percentile": 0.9944326617179216
+      },
+      {
+        "event_id": 16,
+        "start_index": 6085,
+        "end_index": 6085,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 376133.333514847,
+        "mean_score": 376133.333514847,
+        "max_score_percentile": 0.994034994697773,
+        "mean_score_percentile": 0.994034994697773
+      },
+      {
+        "event_id": 17,
+        "start_index": 6150,
+        "end_index": 6150,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 12824992.13880615,
+        "mean_score": 12824992.13880615,
+        "max_score_percentile": 0.9973488865323435,
+        "mean_score_percentile": 0.9973488865323435
+      },
+      {
+        "event_id": 18,
+        "start_index": 6156,
+        "end_index": 6157,
+        "length_points": 2,
+        "detected": true,
+        "n_pred_points": 2,
+        "max_score": 1264016.1705538933,
+        "mean_score": 968048.7762012116,
+        "max_score_percentile": 0.9952279957582184,
+        "mean_score_percentile": 0.9949628844114529
+      },
+      {
+        "event_id": 19,
+        "start_index": 6424,
+        "end_index": 6424,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 1775827.8633094311,
+        "mean_score": 1775827.8633094311,
+        "max_score_percentile": 0.9957582184517497,
+        "mean_score_percentile": 0.9957582184517497
+      },
+      {
+        "event_id": 20,
+        "start_index": 6445,
+        "end_index": 6447,
+        "length_points": 3,
+        "detected": true,
+        "n_pred_points": 3,
+        "max_score": 7947798.88896992,
+        "mean_score": 4083872.10299243,
+        "max_score_percentile": 0.9970837751855779,
+        "mean_score_percentile": 0.9966861081654295
+      },
+      {
+        "event_id": 21,
+        "start_index": 6449,
+        "end_index": 6450,
+        "length_points": 2,
+        "detected": true,
+        "n_pred_points": 2,
+        "max_score": 16783521.153696455,
+        "mean_score": 8727803.002445929,
+        "max_score_percentile": 0.9974814422057264,
+        "mean_score_percentile": 0.9972163308589608
+      },
+      {
+        "event_id": 22,
+        "start_index": 6829,
+        "end_index": 6829,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 55507.949510081926,
+        "mean_score": 55507.949510081926,
+        "max_score_percentile": 0.9931071049840933,
+        "mean_score_percentile": 0.9931071049840933
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:01.655139+00:00"
+  "vus_evaluated_at": "2026-12-26T21:44:59.707887+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:44:59.707887+00:00"
 }

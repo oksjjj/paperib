@@ -4,8 +4,7 @@
   "model": "dual_point_ae",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:30:44.294670+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:49:15.928364+00:00",
   "threshold": 3.0,
   "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -20,7 +19,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 13,
   "n_pred_segments": 7,
@@ -15240,7 +15238,6 @@
       -0.05168230712575101,
       -0.05354661487688515
     ],
-    "threshold": 3.0,
     "raw_reconstruction_mse": [
       1.1662747056107037e-05,
       1.5499548680963926e-05,
@@ -22804,6 +22801,23 @@
       "seed": 2
     },
     "window": 12,
+    "temporal_architecture": "LSTM",
+    "point_architecture": "MLP",
+    "timeseries_base_columns": [
+      "M971"
+    ],
+    "feature_base_columns": [
+      "M185",
+      "M855",
+      "M965",
+      "M162",
+      "M843",
+      "M430",
+      "M874",
+      "M037",
+      "M419",
+      "M618"
+    ],
     "time_encoding": "하루 시각의 sin/cos",
     "n_train": 22632,
     "n_removed_stage1": 1132,
@@ -22822,7 +22836,62 @@
     "r_auc_pr": 0.4915961139629293,
     "auc_pr": 0.8962585034013604,
     "vus_window": 7,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.8962585034013604,
+    "event": {
+      "f1": 0.25,
+      "precision": 0.14285714285714285,
+      "recall": 1.0,
+      "n_gt_events": 1,
+      "n_pred_events": 7,
+      "n_hit_gt": 1,
+      "n_hit_pred": 1
+    },
+    "point": {
+      "precision": 0.5384615384615384,
+      "recall": 1.0,
+      "f1": 0.7000000000000001,
+      "TP": 7,
+      "FP": 6,
+      "FN": 0,
+      "TN": 7531
+    },
+    "operational": {
+      "false_alarms_per_day": 0.22905620360551432,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 6,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 1,
+      "n_detected": 1,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.0017232237539766702,
+      "q50": -0.05130077089734067,
+      "q90": -0.03910630541249059,
+      "q95": -0.024132452969491156,
+      "q99": 0.13237578361887137,
+      "max": 109466.21219347043
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 7270,
+        "end_index": 7276,
+        "length_points": 7,
+        "detected": true,
+        "n_pred_points": 7,
+        "max_score": 109466.21219347043,
+        "mean_score": 48918.849910188976,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 0.9994697773064687
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:03.424737+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:03.607301+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:03.607301+00:00"
 }

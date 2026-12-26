@@ -4,8 +4,7 @@
   "model": "cluster_ae",
   "run_name": "K개 context 반복 학습",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:25:29.130713+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:41:23.437016+00:00",
   "threshold": 3.0,
   "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -21,7 +20,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 662,
   "n_pred_segments": 602,
@@ -20002,7 +20000,6 @@
       -0.031165525221934602,
       -0.05878299556264643
     ],
-    "threshold": 3.0,
     "local_times": [
       "2026-07-17T14:15:00+09:00",
       "2026-07-17T14:20:00+09:00",
@@ -51412,11 +51409,65 @@
     "r_auc_pr": 0.06632871455100298,
     "auc_pr": 0.09905573767344669,
     "vus_window": 31,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.09905573767344669,
+    "event": {
+      "f1": 0.013201320132013201,
+      "precision": 0.006644518272425249,
+      "recall": 1.0,
+      "n_gt_events": 1,
+      "n_pred_events": 602,
+      "n_hit_gt": 1,
+      "n_hit_pred": 4
+    },
+    "point": {
+      "precision": 0.03625377643504532,
+      "recall": 0.7741935483870968,
+      "f1": 0.06926406926406928,
+      "TP": 24,
+      "FP": 638,
+      "FN": 7,
+      "TN": 6875
+    },
+    "operational": {
+      "false_alarms_per_day": 22.82926829268293,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 598,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 1,
+      "n_detected": 1,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.08775185577942736,
+      "q50": -0.03712627632720729,
+      "q90": 2.006981654501547,
+      "q95": 16.090260804121815,
+      "q99": 979.1783499027719,
+      "max": 1699161.9155213605
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 7438,
+        "end_index": 7468,
+        "length_points": 31,
+        "detected": true,
+        "n_pred_points": 24,
+        "max_score": 6764.703799995591,
+        "mean_score": 712.3132055409965,
+        "max_score_percentile": 0.9980116648992576,
+        "mean_score_percentile": 0.9887327677624602
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:02.968504+00:00",
+  "vus_evaluated_at": "2026-12-26T21:45:02.551872+00:00",
   "threshold_evaluation": {
-    "evaluated_at": "2026-12-21T04:44:06.335131+00:00",
+    "evaluated_at": "2026-12-26T21:45:02.551872+00:00",
     "eval_split": "valid",
     "model": "cluster_ae",
     "threshold_source": "context별 Final clean TRAIN 재구성 오차",
@@ -51951,5 +52002,6 @@
       }
     ],
     "note": "방법 비교는 validation 진단용이다. validation 오라클 임계값을 최종 TEST 성능으로 선택해 보고하지 않는다."
-  }
+  },
+  "metrics_evaluated_at": "2026-12-26T21:45:02.551872+00:00"
 }

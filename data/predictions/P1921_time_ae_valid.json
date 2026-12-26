@@ -4,8 +4,7 @@
   "model": "time_ae",
   "run_name": "하루 시각 조건 단일 모델",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:29:21.496900+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:46:38.159815+00:00",
   "threshold": 3.0,
   "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -21,7 +20,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 5,
   "n_pred_segments": 2,
@@ -15200,7 +15198,6 @@
       -0.03361480439920239,
       -0.033624553231128805
     ],
-    "threshold": 3.0,
     "raw_reconstruction_mse": [
       0.0005186484777368605,
       0.00047297851415351033,
@@ -22776,7 +22773,62 @@
     "r_auc_pr": 0.49161464922494463,
     "auc_pr": 0.9999999999999998,
     "vus_window": 7,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.9999999999999998,
+    "event": {
+      "f1": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gt_events": 1,
+      "n_pred_events": 2,
+      "n_hit_gt": 1,
+      "n_hit_pred": 2
+    },
+    "point": {
+      "precision": 1.0,
+      "recall": 0.7142857142857143,
+      "f1": 0.8333333333333333,
+      "TP": 5,
+      "FP": 0,
+      "FN": 2,
+      "TN": 7537
+    },
+    "operational": {
+      "false_alarms_per_day": 0.0,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 0,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 1,
+      "n_detected": 1,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.000662778366914104,
+      "q50": -0.033446965178283945,
+      "q90": -0.03185852366749792,
+      "q95": -0.02367236918686416,
+      "q99": 0.02495600212265597,
+      "max": 796.5295751989232
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 7270,
+        "end_index": 7276,
+        "length_points": 7,
+        "detected": true,
+        "n_pred_points": 5,
+        "max_score": 796.5295751989232,
+        "mean_score": 350.0605849655695,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 0.9994697773064687
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:03.293068+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:03.368133+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:03.368133+00:00"
 }

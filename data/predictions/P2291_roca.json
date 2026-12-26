@@ -4,7 +4,7 @@
   "model": "roca",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:39:24.499925+00:00",
+  "updated_at": "2026-12-26T20:00:29.860933+00:00",
   "threshold": 0.032118380069732666,
   "threshold_method": "percentile",
   "window_length": 32,
@@ -24,7 +24,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "split": {
     "train_time_end": "2026-07-17 05:10:00+00:00",
     "valid_time_start": "2026-07-17 05:15:00+00:00",
@@ -15615,14 +15614,11 @@
       0.029546797275543213,
       0.028158605098724365
     ],
-    "threshold": 0.032118380069732666,
     "note": "RoCA score는 hypersphere center와의 거리 기반 loss_n이며 값이 클수록 이상에 가깝다. 기본 threshold는 TRAIN score의 0.99 분위수이다. 원본 구현: ruiking04/RoCA."
   },
-  "score_polarity": "higher_is_anomaly",
   "metrics": {
     "eval_split": "valid",
     "test_held_out": true,
-    "score_polarity": "higher_is_anomaly",
     "score_distribution": {
       "fraction_above_threshold": 0.027419140157061095,
       "q50": 0.028652727603912354,
@@ -15931,7 +15927,12 @@
     "vus_roc": 0.3556344088265576,
     "r_auc_pr": 0.11805111930519066,
     "auc_pr": 0.5783196487444959,
-    "vus_window": 1
+    "vus_window": 1,
+    "evaluation_input_signature": "7150e4eb9b29ca0f42b74cfc2c28fc1f05f6199289eb0f16990e8ea36581879d",
+    "n_hit_pred": 2,
+    "tn": 7276,
+    "n_eval": 7513,
+    "n_pred_points": 206
   },
   "paper_metrics": {
     "event": {
@@ -15940,7 +15941,8 @@
       "recall": 0.18181818181818182,
       "n_gt_events": 22,
       "n_pred_events": 61,
-      "n_hit_gt": 4
+      "n_hit_gt": 4,
+      "n_hit_pred": 2
     },
     "point": {
       "precision": 0.2766990291262136,
@@ -15948,7 +15950,8 @@
       "f1": 0.38775510204081626,
       "TP": 57,
       "FP": 149,
-      "FN": 31
+      "FN": 31,
+      "TN": 7276
     },
     "score_distribution": {
       "fraction_above_threshold": 0.027419140157061095,
@@ -16229,19 +16232,23 @@
       "mean_detection_delay_min": 0.0,
       "median_detection_delay_min": 0.0,
       "n_false_alarm_events": 59,
-      "observation_days": 26.086805555555557
+      "observation_days": 26.086805555555557,
+      "n_gt_events": 22,
+      "n_detected": 4,
+      "n_missed": 18
     },
     "threshold": 0.032118380069732666,
     "threshold_method": "percentile",
-    "score_polarity": "higher_is_anomaly",
     "eval_split": "valid",
-    "note": "PA-F1과 Accuracy는 주요 보고에서 제외함",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외",
     "primary_metric": "vus_pr",
     "vus_pr": 0.11326281743592513,
     "vus_roc": 0.3556344088265576,
     "r_auc_pr": 0.11805111930519066,
     "auc_pr": 0.5783196487444959,
-    "vus_window": 1
+    "vus_window": 1,
+    "pr_auc": 0.5783196487444959
   },
-  "vus_evaluated_at": "2026-12-21T04:44:04.286141+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:05.401993+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:05.401993+00:00"
 }

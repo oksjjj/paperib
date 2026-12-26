@@ -4,8 +4,7 @@
   "model": "hour_ae",
   "run_name": "24시간대 반복 학습",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:31:25.631928+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:49:57.163767+00:00",
   "threshold": 3.0,
   "threshold_method": "시간대별 clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -21,7 +20,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 597,
   "n_pred_segments": 278,
@@ -17493,7 +17491,6 @@
       -0.18101817411655305,
       -0.24341487089272704
     ],
-    "threshold": 3.0,
     "local_times": [
       "2026-07-17T14:15:00+09:00",
       "2026-07-17T14:20:00+09:00",
@@ -40497,7 +40494,146 @@
     "r_auc_pr": 0.4804338130606763,
     "auc_pr": 0.6871524891893277,
     "vus_window": 4,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.6871524891893277,
+    "event": {
+      "f1": 0.07517084282460136,
+      "precision": 0.039568345323741004,
+      "recall": 0.75,
+      "n_gt_events": 8,
+      "n_pred_events": 278,
+      "n_hit_gt": 6,
+      "n_hit_pred": 11
+    },
+    "point": {
+      "precision": 0.20938023450586266,
+      "recall": 0.8503401360544217,
+      "f1": 0.33602150537634407,
+      "TP": 125,
+      "FP": 472,
+      "FN": 22,
+      "TN": 6925
+    },
+    "operational": {
+      "false_alarms_per_day": 10.193001060445388,
+      "mean_detection_delay_min": 0.8333333333333334,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 267,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 8,
+      "n_detected": 6,
+      "n_missed": 2
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.079135737009544,
+      "q50": -0.08701815452696415,
+      "q90": 2.300811405063883,
+      "q95": 4.7956390436781,
+      "q99": 198.76675668616076,
+      "max": 406622.19179038634
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 260,
+        "end_index": 260,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 372.66282010831776,
+        "mean_score": 372.66282010831776,
+        "max_score_percentile": 0.9920466595970308,
+        "mean_score_percentile": 0.9920466595970308
+      },
+      {
+        "event_id": 2,
+        "start_index": 389,
+        "end_index": 511,
+        "length_points": 123,
+        "detected": true,
+        "n_pred_points": 116,
+        "max_score": 406622.19179038634,
+        "mean_score": 13673.435417752793,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 0.9968186638388123
+      },
+      {
+        "event_id": 3,
+        "start_index": 1569,
+        "end_index": 1575,
+        "length_points": 7,
+        "detected": false,
+        "n_pred_points": 0,
+        "max_score": 0.15691489208847503,
+        "mean_score": -0.002336786740463071,
+        "max_score_percentile": 0.6931336161187699,
+        "mean_score_percentile": 0.6295068928950159
+      },
+      {
+        "event_id": 4,
+        "start_index": 1596,
+        "end_index": 1596,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 338.9642490748151,
+        "mean_score": 338.9642490748151,
+        "max_score_percentile": 0.9917815482502651,
+        "mean_score_percentile": 0.9917815482502651
+      },
+      {
+        "event_id": 5,
+        "start_index": 3574,
+        "end_index": 3579,
+        "length_points": 6,
+        "detected": true,
+        "n_pred_points": 5,
+        "max_score": 25.16945734491769,
+        "mean_score": 18.779111125234255,
+        "max_score_percentile": 0.9789236479321315,
+        "mean_score_percentile": 0.9766702014846236
+      },
+      {
+        "event_id": 6,
+        "start_index": 4703,
+        "end_index": 4709,
+        "length_points": 7,
+        "detected": false,
+        "n_pred_points": 0,
+        "max_score": -0.19263357347182078,
+        "mean_score": -0.30736268106207637,
+        "max_score_percentile": 0.3075291622481442,
+        "mean_score_percentile": 0.19353128313891835
+      },
+      {
+        "event_id": 7,
+        "start_index": 6852,
+        "end_index": 6852,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 321.1934427612778,
+        "mean_score": 321.1934427612778,
+        "max_score_percentile": 0.9916489925768823,
+        "mean_score_percentile": 0.9916489925768823
+      },
+      {
+        "event_id": 8,
+        "start_index": 7345,
+        "end_index": 7345,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 313.4307666382298,
+        "mean_score": 313.4307666382298,
+        "max_score_percentile": 0.9915164369034994,
+        "mean_score_percentile": 0.9915164369034994
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "시간대별 clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:03.574484+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:03.974688+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:03.974688+00:00"
 }

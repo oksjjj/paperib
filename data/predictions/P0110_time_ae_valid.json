@@ -4,8 +4,7 @@
   "model": "time_ae",
   "run_name": "하루 시각 조건 단일 모델",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:42:39.044960+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T20:04:59.344557+00:00",
   "threshold": 3.0,
   "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -21,7 +20,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 496,
   "n_pred_segments": 426,
@@ -18664,7 +18662,6 @@
       -0.06652867103206538,
       -0.06311805870352688
     ],
-    "threshold": 3.0,
     "raw_reconstruction_mse": [
       5.048441835242556e-06,
       7.254273555190593e-07,
@@ -26240,7 +26237,134 @@
     "r_auc_pr": 0.7760910815939278,
     "auc_pr": 0.9174502572888804,
     "vus_window": 1,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.9174502572888804,
+    "event": {
+      "f1": 0.03233256351039261,
+      "precision": 0.01643192488262911,
+      "recall": 1.0,
+      "n_gt_events": 7,
+      "n_pred_events": 426,
+      "n_hit_gt": 7,
+      "n_hit_pred": 7
+    },
+    "point": {
+      "precision": 0.034274193548387094,
+      "recall": 1.0,
+      "f1": 0.06627680311890838,
+      "TP": 17,
+      "FP": 479,
+      "FN": 0,
+      "TN": 7048
+    },
+    "operational": {
+      "false_alarms_per_day": 15.995758218451751,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 419,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 7,
+      "n_detected": 7,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.06574761399787911,
+      "q50": -0.03798598117331474,
+      "q90": 0.32282406013448484,
+      "q95": 8.03922287946466,
+      "q99": 376.2283797691327,
+      "max": 10856786.443003688
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 1014,
+        "end_index": 1019,
+        "length_points": 6,
+        "detected": true,
+        "n_pred_points": 6,
+        "max_score": 18613.68449672307,
+        "mean_score": 14187.206708753112,
+        "max_score_percentile": 0.9990721102863203,
+        "mean_score_percentile": 0.9978791092258749
+      },
+      {
+        "event_id": 2,
+        "start_index": 1036,
+        "end_index": 1041,
+        "length_points": 6,
+        "detected": true,
+        "n_pred_points": 6,
+        "max_score": 19498.156626370477,
+        "mean_score": 17424.719263693944,
+        "max_score_percentile": 0.999204665959703,
+        "mean_score_percentile": 0.9988069989395546
+      },
+      {
+        "event_id": 3,
+        "start_index": 2048,
+        "end_index": 2048,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 515063.48694177234,
+        "mean_score": 515063.48694177234,
+        "max_score_percentile": 0.9994697773064687,
+        "mean_score_percentile": 0.9994697773064687
+      },
+      {
+        "event_id": 4,
+        "start_index": 6597,
+        "end_index": 6597,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 2198509.285055953,
+        "mean_score": 2198509.285055953,
+        "max_score_percentile": 0.9997348886532343,
+        "mean_score_percentile": 0.9997348886532343
+      },
+      {
+        "event_id": 5,
+        "start_index": 6629,
+        "end_index": 6629,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 1548588.6036616205,
+        "mean_score": 1548588.6036616205,
+        "max_score_percentile": 0.9996023329798516,
+        "mean_score_percentile": 0.9996023329798516
+      },
+      {
+        "event_id": 6,
+        "start_index": 6631,
+        "end_index": 6631,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 3803654.026681988,
+        "mean_score": 3803654.026681988,
+        "max_score_percentile": 0.9998674443266172,
+        "mean_score_percentile": 0.9998674443266172
+      },
+      {
+        "event_id": 7,
+        "start_index": 6699,
+        "end_index": 6699,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 10856786.443003688,
+        "mean_score": 10856786.443003688,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 1.0
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:04.489169+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:05.889008+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:05.889008+00:00"
 }

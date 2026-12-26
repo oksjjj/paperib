@@ -4,8 +4,7 @@
   "model": "dual_point_ae",
   "run_name": "paperib",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:37:21.877026+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:58:26.357638+00:00",
   "threshold": 3.0,
   "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -20,7 +19,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 452,
   "n_pred_segments": 313,
@@ -17724,7 +17722,6 @@
       0.006640644348321923,
       -0.02733412078768498
     ],
-    "threshold": 3.0,
     "raw_reconstruction_mse": [
       6.039886102371383e-07,
       8.635041695015389e-07,
@@ -25288,6 +25285,23 @@
       "seed": 2
     },
     "window": 12,
+    "temporal_architecture": "LSTM",
+    "point_architecture": "MLP",
+    "timeseries_base_columns": [
+      "M971"
+    ],
+    "feature_base_columns": [
+      "M185",
+      "M855",
+      "M965",
+      "M162",
+      "M843",
+      "M430",
+      "M874",
+      "M037",
+      "M419",
+      "M618"
+    ],
     "time_encoding": "하루 시각의 sin/cos",
     "n_train": 22632,
     "n_removed_stage1": 1132,
@@ -25306,7 +25320,98 @@
     "r_auc_pr": 0.010638625999959366,
     "auc_pr": 0.01265057325176379,
     "vus_window": 5,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.01265057325176379,
+    "event": {
+      "f1": 0.006309148264984227,
+      "precision": 0.003194888178913738,
+      "recall": 0.25,
+      "n_gt_events": 4,
+      "n_pred_events": 313,
+      "n_hit_gt": 1,
+      "n_hit_pred": 1
+    },
+    "point": {
+      "precision": 0.0022123893805309734,
+      "recall": 0.058823529411764705,
+      "f1": 0.0042643923240938165,
+      "TP": 1,
+      "FP": 451,
+      "FN": 16,
+      "TN": 7076
+    },
+    "operational": {
+      "false_alarms_per_day": 11.910922587486745,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 312,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 4,
+      "n_detected": 1,
+      "n_missed": 3
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.059915164369035,
+      "q50": -0.03218645712033097,
+      "q90": 0.03039207140900624,
+      "q95": 5.998218307460028,
+      "q99": 107.71167853141205,
+      "max": 880178.7463572557
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 1570,
+        "end_index": 1574,
+        "length_points": 5,
+        "detected": false,
+        "n_pred_points": 0,
+        "max_score": 0.03370913726285153,
+        "mean_score": 0.012127764966147673,
+        "max_score_percentile": 0.9008483563096501,
+        "mean_score_percentile": 0.8946182396606575
+      },
+      {
+        "event_id": 2,
+        "start_index": 3033,
+        "end_index": 3033,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 22370.81405559261,
+        "mean_score": 22370.81405559261,
+        "max_score_percentile": 0.9984093319194062,
+        "mean_score_percentile": 0.9984093319194062
+      },
+      {
+        "event_id": 3,
+        "start_index": 3575,
+        "end_index": 3579,
+        "length_points": 5,
+        "detected": false,
+        "n_pred_points": 0,
+        "max_score": 0.06306604527583012,
+        "mean_score": 0.009663679135356023,
+        "max_score_percentile": 0.9042948038176034,
+        "mean_score_percentile": 0.8934252386002121
+      },
+      {
+        "event_id": 4,
+        "start_index": 4703,
+        "end_index": 4708,
+        "length_points": 6,
+        "detected": false,
+        "n_pred_points": 0,
+        "max_score": 0.07773962259129448,
+        "mean_score": 0.005359040792346479,
+        "max_score_percentile": 0.9053552492046659,
+        "mean_score_percentile": 0.8887857900318133
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:03.996614+00:00"
+  "vus_evaluated_at": "2026-12-26T21:45:04.844300+00:00",
+  "metrics_evaluated_at": "2026-12-26T21:45:04.844300+00:00"
 }

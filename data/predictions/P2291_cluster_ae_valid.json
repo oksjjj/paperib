@@ -4,8 +4,7 @@
   "model": "cluster_ae",
   "run_name": "K개 context 반복 학습",
   "eval_split": "valid",
-  "updated_at": "2026-12-21T04:38:41.409680+00:00",
-  "score_polarity": "higher_is_anomaly",
+  "updated_at": "2026-12-26T19:59:46.142581+00:00",
   "threshold": 3.0,
   "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
   "feature_columns": [
@@ -21,7 +20,6 @@
     "M419",
     "M618"
   ],
-  "feature_mode": "core",
   "n_scores": 7544,
   "n_pred_points": 1890,
   "n_pred_segments": 447,
@@ -19014,7 +19012,6 @@
       -0.06836778176408162,
       -0.07250789773357424
     ],
-    "threshold": 3.0,
     "local_times": [
       "2026-07-17T14:15:00+09:00",
       "2026-07-17T14:20:00+09:00",
@@ -50424,11 +50421,317 @@
     "r_auc_pr": 0.6890976778016608,
     "auc_pr": 0.8592492612952995,
     "vus_window": 1,
-    "eval_split": "valid"
+    "eval_split": "valid",
+    "pr_auc": 0.8592492612952995,
+    "event": {
+      "f1": 0.08154506437768241,
+      "precision": 0.042505592841163314,
+      "recall": 1.0,
+      "n_gt_events": 22,
+      "n_pred_events": 447,
+      "n_hit_gt": 22,
+      "n_hit_pred": 19
+    },
+    "point": {
+      "precision": 0.046031746031746035,
+      "recall": 0.9886363636363636,
+      "f1": 0.0879676440849343,
+      "TP": 87,
+      "FP": 1803,
+      "FN": 1,
+      "TN": 5653
+    },
+    "operational": {
+      "false_alarms_per_day": 16.339342523860022,
+      "mean_detection_delay_min": 0.0,
+      "median_detection_delay_min": 0.0,
+      "n_false_alarm_events": 428,
+      "observation_days": 26.194444444444443,
+      "n_gt_events": 22,
+      "n_detected": 22,
+      "n_missed": 0
+    },
+    "score_distribution": {
+      "fraction_above_threshold": 0.25053022269353126,
+      "q50": -0.023727863041330375,
+      "q90": 6459.672314909182,
+      "q95": 15514.724262782303,
+      "q99": 69177.43220750777,
+      "max": 268870740386.91565
+    },
+    "event_score_diagnostics": [
+      {
+        "event_id": 1,
+        "start_index": 1073,
+        "end_index": 1073,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 73343.26618998886,
+        "mean_score": 73343.26618998886,
+        "max_score_percentile": 0.9900583244962884,
+        "mean_score_percentile": 0.9900583244962884
+      },
+      {
+        "event_id": 2,
+        "start_index": 1445,
+        "end_index": 1446,
+        "length_points": 2,
+        "detected": true,
+        "n_pred_points": 2,
+        "max_score": 243236.91961682937,
+        "mean_score": 231552.2941059408,
+        "max_score_percentile": 0.9917815482502651,
+        "mean_score_percentile": 0.9913838812301167
+      },
+      {
+        "event_id": 3,
+        "start_index": 1912,
+        "end_index": 1913,
+        "length_points": 2,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 10614.11752260289,
+        "mean_score": 5308.29652815251,
+        "max_score_percentile": 0.9276246023329798,
+        "mean_score_percentile": 0.8914369034994698
+      },
+      {
+        "event_id": 4,
+        "start_index": 2916,
+        "end_index": 2920,
+        "length_points": 5,
+        "detected": true,
+        "n_pred_points": 5,
+        "max_score": 86215.22911182938,
+        "mean_score": 46482.403692379914,
+        "max_score_percentile": 0.990323435843054,
+        "mean_score_percentile": 0.9888653234358431
+      },
+      {
+        "event_id": 5,
+        "start_index": 3060,
+        "end_index": 3105,
+        "length_points": 46,
+        "detected": true,
+        "n_pred_points": 46,
+        "max_score": 268870740386.91565,
+        "mean_score": 147004189514.43695,
+        "max_score_percentile": 1.0,
+        "mean_score_percentile": 0.9961558854718982
+      },
+      {
+        "event_id": 6,
+        "start_index": 3749,
+        "end_index": 3749,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 103819.61845422677,
+        "mean_score": 103819.61845422677,
+        "max_score_percentile": 0.9905885471898197,
+        "mean_score_percentile": 0.9905885471898197
+      },
+      {
+        "event_id": 7,
+        "start_index": 3890,
+        "end_index": 3893,
+        "length_points": 4,
+        "detected": true,
+        "n_pred_points": 4,
+        "max_score": 10854.485261690153,
+        "mean_score": 6627.526620411876,
+        "max_score_percentile": 0.9294803817603393,
+        "mean_score_percentile": 0.9109225874867445
+      },
+      {
+        "event_id": 8,
+        "start_index": 4033,
+        "end_index": 4033,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 114441.59774440502,
+        "mean_score": 114441.59774440502,
+        "max_score_percentile": 0.9909862142099682,
+        "mean_score_percentile": 0.9909862142099682
+      },
+      {
+        "event_id": 9,
+        "start_index": 4052,
+        "end_index": 4052,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 171607.68658031579,
+        "mean_score": 171607.68658031579,
+        "max_score_percentile": 0.9912513255567338,
+        "mean_score_percentile": 0.9912513255567338
+      },
+      {
+        "event_id": 10,
+        "start_index": 4060,
+        "end_index": 4060,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 48632.10186657049,
+        "mean_score": 48632.10186657049,
+        "max_score_percentile": 0.9889978791092259,
+        "mean_score_percentile": 0.9889978791092259
+      },
+      {
+        "event_id": 11,
+        "start_index": 4862,
+        "end_index": 4862,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 4367.669715855333,
+        "mean_score": 4367.669715855333,
+        "max_score_percentile": 0.8856044538706257,
+        "mean_score_percentile": 0.8856044538706257
+      },
+      {
+        "event_id": 12,
+        "start_index": 4867,
+        "end_index": 4867,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 13402.950909019102,
+        "mean_score": 13402.950909019102,
+        "max_score_percentile": 0.9406150583244963,
+        "mean_score_percentile": 0.9406150583244963
+      },
+      {
+        "event_id": 13,
+        "start_index": 4875,
+        "end_index": 4879,
+        "length_points": 5,
+        "detected": true,
+        "n_pred_points": 5,
+        "max_score": 112260.45103936586,
+        "mean_score": 57456.37109018053,
+        "max_score_percentile": 0.9908536585365854,
+        "mean_score_percentile": 0.9891304347826086
+      },
+      {
+        "event_id": 14,
+        "start_index": 5200,
+        "end_index": 5200,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 498435.4992287524,
+        "mean_score": 498435.4992287524,
+        "max_score_percentile": 0.9921792152704135,
+        "mean_score_percentile": 0.9921792152704135
+      },
+      {
+        "event_id": 15,
+        "start_index": 5206,
+        "end_index": 5206,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 253263.36585044747,
+        "mean_score": 253263.36585044747,
+        "max_score_percentile": 0.991914103923648,
+        "mean_score_percentile": 0.991914103923648
+      },
+      {
+        "event_id": 16,
+        "start_index": 6006,
+        "end_index": 6006,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 5151470.596599146,
+        "mean_score": 5151470.596599146,
+        "max_score_percentile": 0.9935047720042418,
+        "mean_score_percentile": 0.9935047720042418
+      },
+      {
+        "event_id": 17,
+        "start_index": 6057,
+        "end_index": 6057,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 770350.2913265527,
+        "mean_score": 770350.2913265527,
+        "max_score_percentile": 0.9923117709437964,
+        "mean_score_percentile": 0.9923117709437964
+      },
+      {
+        "event_id": 18,
+        "start_index": 6064,
+        "end_index": 6064,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 351235.55768264673,
+        "mean_score": 351235.55768264673,
+        "max_score_percentile": 0.9920466595970308,
+        "mean_score_percentile": 0.9920466595970308
+      },
+      {
+        "event_id": 19,
+        "start_index": 7209,
+        "end_index": 7209,
+        "length_points": 1,
+        "detected": true,
+        "n_pred_points": 1,
+        "max_score": 143363.81847051784,
+        "mean_score": 143363.81847051784,
+        "max_score_percentile": 0.991118769883351,
+        "mean_score_percentile": 0.991118769883351
+      },
+      {
+        "event_id": 20,
+        "start_index": 7226,
+        "end_index": 7229,
+        "length_points": 4,
+        "detected": true,
+        "n_pred_points": 4,
+        "max_score": 65624541.86037281,
+        "mean_score": 27800228.328764506,
+        "max_score_percentile": 0.9937698833510075,
+        "mean_score_percentile": 0.9935047720042418
+      },
+      {
+        "event_id": 21,
+        "start_index": 7232,
+        "end_index": 7235,
+        "length_points": 4,
+        "detected": true,
+        "n_pred_points": 4,
+        "max_score": 3987281.3754763543,
+        "mean_score": 2058251.2234772074,
+        "max_score_percentile": 0.9933722163308589,
+        "mean_score_percentile": 0.9929745493107105
+      },
+      {
+        "event_id": 22,
+        "start_index": 7237,
+        "end_index": 7239,
+        "length_points": 3,
+        "detected": true,
+        "n_pred_points": 3,
+        "max_score": 2546145.0380146634,
+        "mean_score": 1275204.3986288763,
+        "max_score_percentile": 0.9931071049840933,
+        "mean_score_percentile": 0.9927094379639448
+      }
+    ],
+    "threshold": 3.0,
+    "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
+    "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-21T04:44:04.067571+00:00",
+  "vus_evaluated_at": "2026-12-26T21:45:05.034292+00:00",
   "threshold_evaluation": {
-    "evaluated_at": "2026-12-21T04:44:06.675895+00:00",
+    "evaluated_at": "2026-12-26T21:45:05.034292+00:00",
     "eval_split": "valid",
     "model": "cluster_ae",
     "threshold_source": "context별 Final clean TRAIN 재구성 오차",
@@ -50963,5 +51266,6 @@
       }
     ],
     "note": "방법 비교는 validation 진단용이다. validation 오라클 임계값을 최종 TEST 성능으로 선택해 보고하지 않는다."
-  }
+  },
+  "metrics_evaluated_at": "2026-12-26T21:45:05.034292+00:00"
 }
