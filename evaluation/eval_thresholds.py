@@ -58,6 +58,7 @@ POT_CDF_EPSILON = 1e-12
 
 
 def _slot_map(segmentation: dict[str, Any]) -> np.ndarray:
+    """체크포인트의 시간대 문자열 → context 번호 매핑을 slot 순서의 배열로 바꾼다."""
     mapping = segmentation.get("slot_to_context") or {}
     if len(mapping) != SLOTS_PER_DAY:
         raise ValueError(f"체크포인트 segmentation.slot_to_context는 슬롯 {SLOTS_PER_DAY}개여야 합니다")
@@ -71,6 +72,12 @@ def _clean_train_scores(
     plmn: str,
     checkpoint: dict[str, Any],
 ) -> tuple[dict[int, np.ndarray], Any]:
+    """context별 Final clean TRAIN MSE와 학습 Config를 가져온다.
+
+    체크포인트에 저장된 점수를 우선 사용한다. 점수가 없거나 raw 데이터가 바뀌면
+    기존 가중치와 scaler로 추론하여 복원 오차를 다시 구한다(모델 재학습은 하지 않는다).
+    이 TRAIN MSE는 방법별 threshold의 산정에 사용된다.
+    """
     cfg_dict = dict(checkpoint.get("config") or {})
     # 이전 checkpoint에는 관측 간격이 Config에 저장되어 있었다.
     cfg_dict.pop("sample_minutes", None)
@@ -133,10 +140,12 @@ def _clean_train_scores(
             batch_size=int(cfg.batch_size),
             device=torch.device("cpu"),
         )
+        # Stage-1의 기존 임계값 이하인 TRAIN 샘플만 Final 학습에 남겼던 clean 데이터로 선택한다.
         clean = stage1_scores <= float(item["stage1_threshold_mse"])
         if int(clean.sum()) < MIN_THRESHOLD_TRAIN_SCORES:
             raise ValueError(f"{plmn} context {cid}: 정상 학습 샘플이 너무 적습니다")
 
+        # Final 가중치와 Final scaler를 복원해 clean TRAIN의 MSE를 계산한다.
         final_model = build_autoencoder_from_state(
             item["final_state"],
             n_features=n_features,
@@ -161,9 +170,13 @@ def _clean_train_scores(
 
 
 def _mad_threshold(scores: np.ndarray, k: float) -> float:
+    """중앙값 + k × (1.4826 × MAD)로 임계값을 산정한다."""
+    # MAD(Median Absolute Deviation): 각 score와 중앙값의 절대 편차에 대한 중앙값.
+    # 정규분포에서 1.4826 × MAD는 표준편차에 대응하는 강건한 산포 추정값이다.
     med = float(np.median(scores))
     mad = float(np.median(np.abs(scores - med)))
     robust_sigma = MAD_NORMAL_SCALE * mad
+    # MAD가 0이거나 지나치게 작으면 일반 표준편차, 필요하면 최소 산포값을 사용한다.
     if not np.isfinite(robust_sigma) or robust_sigma < MIN_SCORE_STD:
         robust_sigma = float(np.std(scores, ddof=0))
     if not np.isfinite(robust_sigma) or robust_sigma < MIN_SCORE_STD:
@@ -178,16 +191,20 @@ def _pot_threshold(
     alpha: float,
     min_exceedances: int,
 ) -> tuple[float, dict[str, Any]]:
+    """POT(Peaks Over Threshold)로 TRAIN score의 상위 꼬리 확률 alpha에 맞는 임계값을 산정한다."""
     s = np.asarray(scores, dtype=np.float64)
     s = s[np.isfinite(s)]
     n = int(s.size)
     if n < MIN_THRESHOLD_TRAIN_SCORES:
         raise ValueError("POT용 학습 점수가 너무 적습니다")
 
+    # u로 상위 꼬리 구간을 정하고, u를 초과한 score의 초과량(score-u)을 구한다.
+    # p_u는 전체 TRAIN score 중 u를 초과한 비율이다.
     u = float(np.quantile(s, u_quantile))
     excess = s[s > u] - u
     p_u = float(len(excess) / n)
 
+    # 꼬리 표본 부족이나 GPD 적합 실패 시 사용할 경험적 분위수 임계값이다.
     fallback_q = float(np.clip(1.0 - alpha, 0.0, 1.0))
     fallback = float(np.quantile(s, fallback_q))
 
@@ -207,9 +224,12 @@ def _pot_threshold(
         return fallback, meta
 
     try:
+        # 초과량의 분포를 GPD(Generalized Pareto Distribution, 일반화 파레토 분포)로 근사한다.
         shape, loc, scale = genpareto.fit(excess, floc=0.0)
         if not np.isfinite(shape) or not np.isfinite(scale) or scale <= 0:
             raise ValueError("GPD 적합이 유효하지 않습니다")
+        # 전체 score에서 목표 초과 확률 alpha = p_u × 꼬리 내부 초과 확률이다.
+        # 따라서 GPD의 목표 누적확률은 1 - alpha / p_u이며 ppf()로 대응하는 초과량을 구한다.
         conditional_cdf = 1.0 - float(alpha / p_u)
         conditional_cdf = float(np.clip(conditional_cdf, 0.0, 1.0 - POT_CDF_EPSILON))
         y = float(
@@ -238,6 +258,11 @@ def _pot_threshold(
 
 
 def _method_specs(args: argparse.Namespace, cfg: Any) -> list[dict[str, Any]]:
+    """현재 평균+표준편차 방식과 CLI에서 선택한 비교 방법의 설정 목록을 만든다.
+
+    예: quantiles=[0.99, 0.995]이면 분위수 방식 두 개를 별도 방법으로 추가한다.
+    이 단계에서는 실제 threshold를 산정하지 않는다.
+    """
     specs: list[dict[str, Any]] = [
         {
             "key": f"sigma_{float(cfg.threshold_sigma):g}",
@@ -282,9 +307,15 @@ def _thresholds_for_method(
     clean_scores: dict[int, np.ndarray],
     spec: dict[str, Any],
 ) -> tuple[dict[int, float], dict[int, dict[str, Any]]]:
+    """임계값 산정 방법 하나를 모든 context의 clean TRAIN MSE에 적용한다.
+
+    clean_scores는 {context 번호: MSE 배열}, spec은 _method_specs()의 방법 하나이다.
+    context별 threshold dict와 산정에 사용한 평균/표준편차 등 세부 정보 dict를 반환한다.
+    """
     thresholds: dict[int, float] = {}
     details: dict[int, dict[str, Any]] = {}
 
+    # 같은 임계값 산정 공식을 사용하되 입력 MSE 분포는 context마다 다르다.
     for cid, scores in clean_scores.items():
         kind = spec["kind"]
         if kind == "sigma":
@@ -320,6 +351,12 @@ def _thresholds_for_method(
 
 
 def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """한 사업자의 ClusterAE 임계값 산정 방법들을 비교하고 결과를 저장한다.
+
+    TRAIN MSE로 방법별 임계값을 산정하고 VALID MSE와 전문가 GT로 평가한다.
+    기본 모델의 threshold는 변경하지 않으며 비교 결과만 threshold_evaluation에 저장한다.
+    이후 eval_metrics.py는 이 저장 결과를 재사용하여 평가 지표만 갱신할 수 있다.
+    """
     pred_path = PRED_DIR / f"{plmn}_cluster_ae_valid.json"
     ckpt_path = MODEL_DIR / plmn / "cluster_ae.pt"
     gt_path = label_path(plmn)
@@ -333,6 +370,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
     if not gt_path.exists():
         raise FileNotFoundError(gt_path)
 
+    # VALID 시점의 재구성 오차와 각 시점의 context 번호는 이미 저장된 prediction에서 읽는다.
     pred_doc = read_json(pred_path)
     ss = pred_doc.get("score_series") or {}
     times = pd.to_datetime(ss.get("times") or [], utc=True)
@@ -346,6 +384,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
     if n == 0:
         raise ValueError(f"{pred_path.name}: raw score/context 시계열이 없습니다")
 
+    # 전문가 GT를 VALID 시간축에 맞춰 정렬한다. 임계값 산정에는 사용하지 않는다.
     label_doc = load_labels(plmn)
     y = anomaly_mask_for_times(times, label_doc.get("labels"))
 
@@ -360,6 +399,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
             ckpt_path,
             map_location="cpu",
         )
+    # 임계값 산정에 필요한 TRAIN MSE와 비교할 방법의 설정을 준비한다.
     clean_scores, cfg = _clean_train_scores(plmn, checkpoint)
     specs = _method_specs(args, cfg)
 
@@ -369,6 +409,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
     if vus_pr is None:
         vus_pr = (pred_doc.get("metrics") or {}).get("vus_pr")
 
+    # 방법별로 TRAIN에서 임계값 산정 → VALID에서 적용 및 평가 → 결과 기록 순으로 처리한다.
     for spec in specs:
         thresholds, details = _thresholds_for_method(clean_scores, spec)
         metrics = evaluate_context_thresholds(
@@ -384,6 +425,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
             "kind": spec["kind"],
             "parameters": {k: v for k, v in spec.items() if k not in {"key", "label", "kind"}},
             **metrics,
+            # context별 임계값은 향후 모델 추론 없이 재평가할 수 있도록 보관한다.
             "thresholds_by_context": {
                 str(k): float(v) for k, v in thresholds.items()
             },
@@ -409,6 +451,7 @@ def evaluate_plmn(plmn: str, args: argparse.Namespace) -> tuple[list[dict[str, A
             "최종 TEST 성능으로 선택해 보고하지 않는다."
         ),
     }
+    # 기본 prediction의 score/threshold는 그대로 두고 비교 결과를 별도 항목에 추가한다.
     pred_doc["threshold_evaluation"] = block
     update_prediction(pred_path, pred_doc)
     return flat_rows, block
