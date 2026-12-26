@@ -73,6 +73,11 @@ def add_prediction_arguments(parser: argparse.ArgumentParser) -> None:
     # --all 뒤에 별도의 값은 입력하지 않는다.
     scope.add_argument("--all", action="store_true", help="논문 대상 PLMN 10개를 모두 평가")
     scope.add_argument("--plmn", help="PLMN 하나만 평가")
+    # nargs="+": 모델 이름을 하나 이상 공백으로 구분하여 입력한다.
+    # choices=sorted(MODEL_FILES): MODEL_FILES의 키를 정렬하여 입력 가능한 모델로 제한한다.
+    # default=list(MODEL_FILES): --models를 생략하면 모든 모델을 딕셔너리의 키 순서대로 평가한다.
+    # 예: --models cluster_ae hour_ae → 두 모델만 평가 (args.models = ["cluster_ae", "hour_ae"]).
+    # --all / --plmn은 평가할 사업자를 선택하며, --models는 각 사업자의 평가 대상 모델을 선택한다.
     parser.add_argument("--models", nargs="+", choices=sorted(MODEL_FILES),
                         default=list(MODEL_FILES), help="평가할 예측 모델")
     parser.add_argument("--vus_window", type=int, default=0,
