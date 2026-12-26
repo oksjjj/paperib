@@ -1627,15 +1627,10 @@ def _build_graph(
             if score_arr is not None:
                 meta["score_ms"] = score_arr[0]
                 meta["score_vals"] = score_arr[1]
-            thr = None
             preds = state.get("predictions") or {}
-            ss = preds.get("score_series") or {}
-            if ss.get("threshold") is not None:
-                thr = float(ss["threshold"])
-            elif preds.get("threshold") is not None:
-                thr = float(preds["threshold"])
+            thr = preds.get("threshold")
             if thr is not None:
-                meta["score_threshold"] = thr
+                meta["score_threshold"] = float(thr)
     if click_mode == "label_range" and state.get("label_range_anchor") is not None:
         meta["pending_range_start"] = str(
             to_plot_time(state["label_range_anchor"])
@@ -1910,13 +1905,9 @@ def _visible_score_y_bounds() -> tuple[float, float] | None:
         return None
     ymin = float(finite.min())
     ymax = float(finite.max())
-    thr = None
-    ss = (preds or {}).get("score_series") or {}
-    if ss.get("threshold") is not None:
-        thr = float(ss["threshold"])
-    elif (preds or {}).get("threshold") is not None:
-        thr = float(preds["threshold"])
+    thr = (preds or {}).get("threshold")
     if thr is not None:
+        thr = float(thr)
         ymin = min(ymin, thr)
         ymax = max(ymax, thr)
     if ymax <= ymin:
@@ -2047,13 +2038,10 @@ def _hover_panel_at_row(row: pd.Series):
 
     score_block = None
     if score is not None:
-        thr = None
         preds = state.get("predictions") or {}
-        ss = preds.get("score_series") or {}
-        if ss.get("threshold") is not None:
-            thr = float(ss["threshold"])
-        elif preds.get("threshold") is not None:
-            thr = float(preds["threshold"])
+        thr = preds.get("threshold")
+        if thr is not None:
+            thr = float(thr)
         thr_txt = f"  (임계값={thr:.2f})" if thr is not None else ""
         flag = " · 이상" if thr is not None and score > thr else ""
         score_block = html.Div(

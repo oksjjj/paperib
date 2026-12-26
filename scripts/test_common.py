@@ -160,6 +160,8 @@ class CommonRegression(unittest.TestCase):
             )
             exported = predictions.read_json(Path(path))
         self.assertEqual(exported["feature_columns"], ["M971"])
+        self.assertEqual(exported["threshold"], 1.)
+        self.assertNotIn("threshold", exported["score_series"])
         self.assertNotIn("feature_mode", exported)
         for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
             self.assertNotIn("score_polarity", metadata)
@@ -277,6 +279,8 @@ class CommonRegression(unittest.TestCase):
             self.assertEqual(payload["labels"][0]["id"], "hour_ae_valid_000001")
             self.assertEqual(payload["labels"][0]["score"], 3.)
             self.assertEqual(payload["n_pred_points"], 2)
+            self.assertEqual(payload["threshold"], 1.)
+            self.assertNotIn("threshold", payload["score_series"])
             self.assertEqual(payload["feature_columns"], ["M971"])
             self.assertNotIn("feature_mode", payload)
             self.assertNotIn("score_polarity", payload)
@@ -338,8 +342,11 @@ class CommonRegression(unittest.TestCase):
                 calculate.assert_called_once()
                 self.assertEqual(len(calculate.call_args.args[0]), 8)
             exported = predictions.read_json(path)
-            for key in ("score_series", "threshold", "threshold_method", "labels", "training", "updated_at"):
+            for key in ("threshold", "threshold_method", "labels", "training", "updated_at"):
                 self.assertEqual(exported[key], original[key])
+            self.assertEqual(exported["score_series"], {
+                k: v for k, v in original["score_series"].items() if k != "threshold"
+            })
             self.assertEqual(exported["feature_columns"], original["feature_columns"])
             self.assertNotIn("feature_mode", exported)
             for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
@@ -381,6 +388,7 @@ class CommonRegression(unittest.TestCase):
             "score_series": {
                 "times": [t.isoformat() for t in times],
                 "scores": [0., 2., 2., 1., 0., 0., 0., 0.],
+                "threshold": 99.,  # 구버전 중복값은 평가에 사용하지 않는다.
             },
         }
         gt_doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
@@ -406,7 +414,10 @@ class CommonRegression(unittest.TestCase):
                 self.assertEqual(row["f1"], 1.)
                 self.assertEqual(methods, [])
                 exported = predictions.read_json(path)
-                self.assertEqual(exported["score_series"], doc["score_series"])
+                self.assertEqual(exported["score_series"], {
+                    k: v for k, v in doc["score_series"].items() if k != "threshold"
+                })
+                self.assertEqual(exported["threshold"], 1.)
                 self.assertEqual(exported["paper_metrics"]["threshold"], 1.)
                 self.assertNotIn("score_polarity", exported["paper_metrics"])
                 self.assertNotIn("score_polarity", exported)

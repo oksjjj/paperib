@@ -128,7 +128,6 @@ def write_roca_prediction(
         "score_series": {
             "times": times_iso,
             "scores": [float(v) if np.isfinite(v) else None for v in scores],
-            "threshold": float(threshold),
             "note": (
                 "RoCA score는 hypersphere center와의 거리 기반 loss_n이며 "
                 "값이 클수록 이상에 가깝다. "

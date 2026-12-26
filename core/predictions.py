@@ -199,7 +199,6 @@ def prediction_payload(
         "score_series": {
             "times": [pd.Timestamp(t).isoformat() for t in times],
             "scores": finite_values(scores),
-            "threshold": float(threshold),
         },
     }
 

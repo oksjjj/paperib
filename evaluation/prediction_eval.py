@@ -116,6 +116,8 @@ def update_prediction(path: Path, doc: dict[str, Any]) -> None:
     # 모든 모델에서 score가 threshold보다 크면 이상이다. 별도 방향 정보는 필요 없다.
     for metadata in (doc, doc.get("metrics") or {}, doc.get("paper_metrics") or {}):
         metadata.pop("score_polarity", None)
+    # threshold는 최상위에만 저장한다. 구버전 score_series의 중복 값은 제거한다.
+    (doc.get("score_series") or {}).pop("threshold", None)
     tmp = None
     try:
         with tempfile.NamedTemporaryFile(

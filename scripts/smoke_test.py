@@ -211,7 +211,10 @@ def main() -> None:
 
     def _ui_score_rule() -> None:
         import pandas as pd
-        from ui.tool import ANOMALY_SCORE_KEY, compute_detection_metrics, rebuild_pred_labels_for_threshold
+        from ui.tool import (
+            ANOMALY_SCORE_KEY, compute_detection_metrics, rebuild_pred_labels_for_threshold,
+            thresholds_from_pred_doc, apply_threshold_mode,
+        )
 
         scores = np.array([np.nan, 0., 1., 2.])
         y = np.array([False, False, False, True])
@@ -225,6 +228,21 @@ def main() -> None:
         assert len(labels) == 1
         assert labels[0]["start"] == times[-1].isoformat()
         assert labels[0]["score"] == 2.
+
+        # 구버전 score_series.threshold보다 최상위 threshold를 우선하며, 0도 유효하다.
+        doc = {"source": "roca", "threshold": 0., "score_series": {"threshold": 99.}}
+        thresholds = thresholds_from_pred_doc(doc)
+        assert thresholds["pot"] == 0.
+        assert thresholds_from_pred_doc({"score_series": {"threshold": 99.}})["pot"] is None
+        doc["score_series"] = {"times": [t.isoformat() for t in times], "scores": [None, 0., 1., 2.]}
+        doc["thresholds"] = {**thresholds, "best_f1_point": 1.}
+        doc["labels_by_mode"] = {"pot": rebuild_pred_labels_for_threshold(df, doc, 0.), "best_f1_point": labels}
+        selected = apply_threshold_mode(df, doc, threshold_mode="best_f1_point")
+        assert selected["threshold"] == 1.
+        assert thresholds_from_pred_doc(selected)["pot"] == 0.
+        restored = apply_threshold_mode(df, selected, threshold_mode="pot")
+        assert restored["threshold"] == 0.
+        assert "threshold" not in restored["score_series"]
 
     check("UI 이상 점수와 threshold 비교", _ui_score_rule)
 

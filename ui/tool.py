@@ -1074,26 +1074,11 @@ def primary_threshold_label(
 def thresholds_from_pred_doc(predictions: dict[str, Any]) -> dict[str, float | None]:
     """prediction JSON에서 primary threshold와 분석용 oracle threshold들을 안전하게 추출한다."""
     m = predictions.get("metrics") or {}
-    ss = predictions.get("score_series") or {}
-    method = str(predictions.get("threshold_method") or "pot")
     cached = predictions.get("thresholds") or {}
 
-    # primary threshold는 우선 export된 label-free threshold 정보를 사용한다.
-    pot = (
-        _as_float(m.get("pot-threshold"))
-        or _as_float(m.get("valid-pot-threshold"))
-    )
-    if pot is None and method in ("percentile", "energy_percentile", "pot"):
-        # 일부 기존 baseline은 TRAIN percentile threshold를 metrics.threshold에 저장한다.
-        pot = _as_float(m.get("threshold"))
-    if pot is None and method in ("percentile", "energy_percentile"):
-        pot = _as_float(m.get("energy_threshold"))
-    # 이전 enrich 단계에서 캐시한 primary threshold가 있으면 mode 변경에도 그대로 유지한다.
-    if pot is None:
-        pot = _as_float(cached.get("pot"))
-    # 처음 파일을 읽는 경우에만 top-level 또는 score_series의 threshold를 fallback으로 사용한다.
-    if pot is None and not cached:
-        pot = _as_float(ss.get("threshold")) or _as_float(predictions.get("threshold"))
+    # 최초에는 학습 결과의 최상위 threshold를 사용한다.
+    # UI에서 분석용 threshold를 선택한 뒤에도 학습 threshold는 pot에 보관해 복원한다.
+    pot = _as_float(cached["pot"] if "pot" in cached else predictions.get("threshold"))
 
     best_pa = _as_float(m.get("valid-bf-threshold"))
     if best_pa is None:
@@ -1301,11 +1286,9 @@ def enrich_predictions_for_ui(
 
     thr = thresholds.get(mode)
     if thr is None:
-        thr = (
-            thresholds.get("pot")
-            or thresholds.get("best_f1_point")
-            or thresholds.get("best_f1")
-        )
+        # 0도 유효한 threshold이므로 None인 경우만 다음 후보로 넘어간다.
+        thr = next((thresholds[key] for key in SCORE_THRESHOLD_MODES
+                    if thresholds.get(key) is not None), None)
         if (
             thr is not None
             and mode in ("best_f1", "best_f1_point")
@@ -1384,10 +1367,6 @@ def enrich_predictions_for_ui(
     doc["live_by_mode"] = live_by_mode
     doc["labels_by_mode"] = labels_by_mode
     doc["labels"] = active_labels
-    ss = dict(doc.get("score_series") or {})
-    if thr is not None:
-        ss["threshold"] = float(thr)
-    doc["score_series"] = ss
     doc["n_pred_segments"] = len(active_labels)
     doc["n_pred_points"] = int(
         sum(
@@ -1452,10 +1431,6 @@ def apply_threshold_mode(
     doc["thresholds"] = thresholds
     doc["labels_by_mode"] = labels_by_mode
     doc["labels"] = active
-    ss = dict(doc.get("score_series") or {})
-    if thr is not None:
-        ss["threshold"] = float(thr)
-    doc["score_series"] = ss
     doc["n_pred_segments"] = len(active)
     return doc
 
@@ -1646,12 +1621,7 @@ def ensure_score_column(
     pred_mtime = os.path.getmtime(ppath) if os.path.isfile(ppath) else None
     time_ns = _df_time_ns(out)
     cpath = score_cache_path(plmn, source)
-    thr = None
-    ss = predictions.get("score_series") or {}
-    if ss.get("threshold") is not None:
-        thr = float(ss["threshold"])
-    elif predictions.get("threshold") is not None:
-        thr = float(predictions["threshold"])
+    thr = _as_float(predictions.get("threshold"))
     if os.path.isfile(cpath):
         try:
             cached = pd.read_pickle(cpath)
@@ -2864,13 +2834,7 @@ def build_figure(
             view, series_cols, start, end, max_points, include_context=False
         )
 
-    threshold = None
-    if show_predictions and predictions:
-        ss = predictions.get("score_series") or {}
-        if ss.get("threshold") is not None:
-            threshold = float(ss["threshold"])
-        elif predictions.get("threshold") is not None:
-            threshold = float(predictions["threshold"])
+    threshold = _as_float(predictions.get("threshold")) if show_predictions and predictions else None
 
     if has_score_col:
         score_x, score_y = series.get(ANOMALY_SCORE_KEY, ([], []))

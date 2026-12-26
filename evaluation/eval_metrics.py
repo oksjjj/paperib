@@ -52,11 +52,6 @@ def evaluate_file(path: Path, *, vus_window: int | None = None):
     if not np.isfinite(scores).any():
         raise ValueError("유효한 anomaly score가 없습니다")
     threshold = doc.get("threshold")
-    series_threshold = (doc.get("score_series") or {}).get("threshold")
-    if threshold is None:
-        threshold = series_threshold
-    elif series_threshold is not None and float(threshold) != float(series_threshold):
-        raise ValueError("저장된 기본 threshold와 score_series.threshold가 다릅니다")
     if threshold is None or not np.isfinite(float(threshold)):
         raise ValueError("저장된 threshold가 없거나 유효하지 않습니다")
     threshold = float(threshold)
