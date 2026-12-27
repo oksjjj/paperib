@@ -160,10 +160,16 @@ def write_summary(rows: list[dict[str, Any]], name: str) -> None:
     # CSV는 같은 결과를 표 형태로 저장한다. newline=""은 csv 모듈이 줄바꿈을 직접 처리하게 한다.
     # utf-8-sig는 UTF-8 BOM을 추가하여 Excel 등에서 한글 인코딩을 인식하기 쉽게 한다.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
-        # list(rows[0])은 첫 번째 dict의 키 목록이며 CSV의 열 이름과 순서가 된다.
-        # writeheader()는 열 제목, writerows()는 각 dict를 한 행씩 기록한다.
+        # csv.DictWriter(): dict의 키를 CSV 열 이름에 대응시키고 값을 해당 열에 기록하는 객체이다.
+        # f는 기록할 파일이며, fieldnames는 CSV의 열 이름과 순서를 지정한다.
+        # list(rows[0])은 첫 번째 dict의 키 목록이다.
+        # 예: rows = [{"plmn": "P0480", "vus_pr": 0.85}, {"plmn": "P0110", "vus_pr": 0.72}]
+        #     fieldnames = ["plmn", "vus_pr"] → 각 dict에서 plmn, vus_pr 순으로 값을 가져온다.
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        # writeheader(): 지정한 열 이름을 첫 행에 기록한다. 예: plmn,vus_pr
         writer.writeheader()
+        # writerows(): rows의 dict를 하나씩 CSV의 데이터 행으로 기록한다.
+        # 예: P0480,0.85 / P0110,0.72 (각각 한 행)
         writer.writerows(rows)
     print(f"요약 CSV:  {csv_path}")
     print(f"요약 JSON: {json_path}")
