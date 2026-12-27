@@ -18331,6 +18331,6 @@
     "threshold_method": "두 가지 z-score 중 큰 값",
     "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-26T21:45:04.922394+00:00",
-  "metrics_evaluated_at": "2026-12-26T21:45:04.922394+00:00"
+  "vus_evaluated_at": "2026-12-27T02:18:51.633000+00:00",
+  "metrics_evaluated_at": "2026-12-27T02:18:51.633000+00:00"
 }

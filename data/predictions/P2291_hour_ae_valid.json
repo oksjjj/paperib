@@ -43442,6 +43442,6 @@
     "threshold_method": "시간대별 clean TRAIN MSE 평균+표준편차 배수",
     "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-26T21:45:05.284896+00:00",
-  "metrics_evaluated_at": "2026-12-26T21:45:05.284896+00:00"
+  "vus_evaluated_at": "2026-12-27T02:18:52.016392+00:00",
+  "metrics_evaluated_at": "2026-12-27T02:18:52.016392+00:00"
 }
