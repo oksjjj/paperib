@@ -162,10 +162,11 @@ def write_summary(rows: list[dict[str, Any]], name: str) -> None:
     with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
         # csv.DictWriter(): dict의 키를 CSV 열 이름에 대응시키고 값을 해당 열에 기록하는 객체이다.
         # f는 기록할 파일이며, fieldnames는 CSV의 열 이름과 순서를 지정한다.
-        # list(rows[0])은 첫 번째 dict의 키 목록이다.
+        # rows[0]은 첫 번째 결과 dict이며, .keys()는 이 dict의 키를 가져온다.
+        # list(rows[0].keys())는 키만 추출하여 CSV 열 이름의 리스트를 만든다.
         # 예: rows = [{"plmn": "P0480", "vus_pr": 0.85}, {"plmn": "P0110", "vus_pr": 0.72}]
         #     fieldnames = ["plmn", "vus_pr"] → 각 dict에서 plmn, vus_pr 순으로 값을 가져온다.
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         # writeheader(): 지정한 열 이름을 첫 행에 기록한다. 예: plmn,vus_pr
         writer.writeheader()
         # writerows(): rows의 dict를 하나씩 CSV의 데이터 행으로 기록한다.
