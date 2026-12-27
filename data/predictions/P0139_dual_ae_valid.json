@@ -3010,7 +3010,6 @@
   ],
   "metrics": {
     "primary_metric": "vus_pr",
-    "evaluation_input_signature": "fd8517c3726cc013e28ca67d876d1769e05d2cacb0aaeefe7d051522ab3d969d",
     "vus_pr": 0.035475540223562134,
     "vus_roc": 0.9630002265393838,
     "auc_pr": 0.031184557155873788,
@@ -18331,6 +18330,6 @@
     "threshold_method": "두 가지 z-score 중 큰 값",
     "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-27T02:18:51.633000+00:00",
-  "metrics_evaluated_at": "2026-12-27T02:18:51.633000+00:00"
+  "vus_evaluated_at": "2026-12-27T02:30:54.327060+00:00",
+  "metrics_evaluated_at": "2026-12-27T02:30:54.327060+00:00"
 }

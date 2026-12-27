@@ -2537,7 +2537,6 @@
   ],
   "metrics": {
     "primary_metric": "vus_pr",
-    "evaluation_input_signature": "bfe01aaac22d34d2f0a11cd1931df704665d0afd527f0c02d495558b45646de0",
     "vus_pr": 0.00984061148489361,
     "vus_roc": 0.8742463590146391,
     "auc_pr": 0.01265057325176379,
@@ -25412,6 +25411,6 @@
     "threshold_method": "clean TRAIN MSE 평균+표준편차 배수",
     "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-27T02:18:51.523545+00:00",
-  "metrics_evaluated_at": "2026-12-27T02:18:51.523545+00:00"
+  "vus_evaluated_at": "2026-12-27T02:30:54.239907+00:00",
+  "metrics_evaluated_at": "2026-12-27T02:30:54.239907+00:00"
 }

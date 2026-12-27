@@ -3610,7 +3610,6 @@
   ],
   "metrics": {
     "primary_metric": "vus_pr",
-    "evaluation_input_signature": "521bbd8bf4eda0652b6a65e275dd986819f60c51aae05610947a6ea997047892",
     "vus_pr": 0.6557749154844763,
     "vus_roc": 0.9738111660030859,
     "auc_pr": 0.8592492612952995,
@@ -50729,7 +50728,7 @@
     "threshold_method": "context별 clean TRAIN MSE 평균+표준편차 배수",
     "note": "주요 보고에서 PA-F1 / Accuracy는 제외"
   },
-  "vus_evaluated_at": "2026-12-27T02:18:51.754615+00:00",
+  "vus_evaluated_at": "2026-12-27T02:30:54.449949+00:00",
   "threshold_evaluation": {
     "evaluated_at": "2026-12-26T21:45:05.034292+00:00",
     "eval_split": "valid",
@@ -51267,5 +51266,5 @@
     ],
     "note": "방법 비교는 validation 진단용이다. validation 오라클 임계값을 최종 TEST 성능으로 선택해 보고하지 않는다."
   },
-  "metrics_evaluated_at": "2026-12-27T02:18:51.754615+00:00"
+  "metrics_evaluated_at": "2026-12-27T02:30:54.449949+00:00"
 }

@@ -16116,7 +16116,6 @@
     "r_auc_pr": 0.19025500600503362,
     "auc_pr": 0.19356599372747574,
     "vus_window": 1,
-    "evaluation_input_signature": "3101e42fb2a8dcc791b126aabc69f4d21287ad21c5299d1a61a4771a6ca1be07",
     "n_hit_pred": 3,
     "tn": 6382,
     "n_eval": 7513,
@@ -16713,6 +16712,6 @@
     "vus_window": 1,
     "pr_auc": 0.19356599372747574
   },
-  "vus_evaluated_at": "2026-12-27T02:18:46.741943+00:00",
-  "metrics_evaluated_at": "2026-12-27T02:18:46.741943+00:00"
+  "vus_evaluated_at": "2026-12-27T02:30:49.482477+00:00",
+  "metrics_evaluated_at": "2026-12-27T02:30:49.482477+00:00"
 }
