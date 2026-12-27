@@ -90,8 +90,11 @@ class RoCAConfig:
     anomaly_ratio: float = 1.0
 
     # augmentation은 scaling과 jitter의 강도를 담은 Augmentations 객체이다.
-    # field(default_factory=Augmentations): dataclass에서 기본값을 만드는 함수를 지정한다.
-    # RoCAConfig() 생성 시 augmentation을 따로 전달하지 않으면 Augmentations()를 호출한다.
+    # field()는 dataclass의 필드별 기본값 등 세부 설정을 지정하는 함수이다.
+    # default_factory는 기본값 자체가 아니라 기본값을 생성할 호출 가능한 객체(함수 또는 클래스)를 받는다.
+    # Augmentations()가 아닌 Augmentations를 전달하여 클래스 자체를 지정한다.
+    # RoCAConfig() 생성 시 augmentation을 따로 전달하지 않으면 dataclass가
+    # default_factory에 지정한 Augmentations()를 호출하여 그 반환 객체를 기본값으로 사용한다.
     # 예: RoCAConfig().augmentation → Augmentations(scale_ratio=0.8, jitter_ratio=0.2)
     # 설정 객체마다 새로운 Augmentations 객체를 생성하므로 한 설정의 값을 변경해도
     # 다른 설정의 augmentation에는 영향을 주지 않는다.
