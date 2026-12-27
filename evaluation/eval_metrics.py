@@ -97,7 +97,11 @@ def main() -> None:
 
     print("저장된 VALID score와 threshold로 전체 지표를 재평가합니다.")
     rows = run_prediction_evaluation(args, evaluate, format_row)
+    # 첫 번째 호출: 모든 평가 지표를 metrics_summary.csv/json에 저장한다.
     write_summary(rows, "metrics_summary")
+    # 두 번째 호출: 같은 평가 결과에서 사업자/모델 식별 정보와 VUS 관련 항목만 골라
+    # 기존 VUS 전용 요약 파일(vus_summary.csv/json)도 갱신한다.
+    # 평가를 두 번 하는 것이 아니라, 한 번 계산한 rows를 서로 다른 항목 구성으로 저장한다.
     write_summary(rows, "vus_summary", fields=VUS_SUMMARY_FIELDS)
 
 

@@ -107,6 +107,7 @@ def main() -> None:
         )
 
     rows = run_prediction_evaluation(args, evaluate, format_row)
+    # VUS만 재평가한 rows에는 이미 VUS 관련 요약 항목만 있으므로 별도 fields 지정이 필요 없다.
     write_summary(rows, "vus_summary")
 
 

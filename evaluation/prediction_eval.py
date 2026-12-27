@@ -141,16 +141,38 @@ def update_prediction(path: Path, doc: dict[str, Any]) -> None:
 
 
 def write_summary(rows: list[dict[str, Any]], name: str, *, fields=None) -> None:
-    """성공한 이번 실행의 결과를 JSON/CSV로 저장한다."""
+    """이번 실행에서 평가에 성공한 사업자/모델별 결과를 JSON과 CSV로 저장한다.
+
+    rows: 사업자 및 모델별 평가 결과 dict의 리스트. dict 하나가 CSV의 한 행이 된다.
+    name: 확장자를 제외한 파일명. 예: "metrics_summary" → metrics_summary.json / .csv.
+    fields: 저장할 항목 이름과 순서. None이면 rows의 모든 항목을 저장한다.
+    이 함수는 평가 지표를 다시 계산하지 않고 전달받은 결과만 저장한다.
+    """
+    # 성공한 평가 결과가 없으면 기존 요약 파일을 빈 파일로 덮어쓰지 않는다.
     if not rows:
         return
+
+    # fields가 지정되면 각 row에서 필요한 키와 값만 골라 새 dict 리스트를 만든다.
+    # 예: row={"plmn": "P0480", "f1": 0.8, "vus_pr": 0.9},
+    #     fields=("plmn", "vus_pr") → {"plmn": "P0480", "vus_pr": 0.9}.
+    # row.get(key)는 키가 없으면 None을 반환한다. 기존 rows 자체는 변경하지 않는다.
     if fields is not None:
         rows = [{key: row.get(key) for key in fields} for row in rows]
+
+    # parents=True: 상위 폴더가 없으면 함께 생성, exist_ok=True: 이미 있어도 오류를 내지 않는다.
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     json_path = RESULT_DIR / f"{name}.json"
     csv_path = RESULT_DIR / f"{name}.csv"
+
+    # json.dumps(): dict 리스트를 JSON 문자열로 변환한다.
+    # ensure_ascii=False는 한글을 그대로 기록하고, indent=2는 두 칸 들여쓰기를 적용한다.
     json_path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # CSV는 같은 결과를 표 형태로 저장한다. newline=""은 csv 모듈이 줄바꿈을 직접 처리하게 한다.
+    # utf-8-sig는 UTF-8 BOM을 추가하여 Excel 등에서 한글 인코딩을 인식하기 쉽게 한다.
     with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
+        # list(rows[0])은 첫 번째 dict의 키 목록이며 CSV의 열 이름과 순서가 된다.
+        # writeheader()는 열 제목, writerows()는 각 dict를 한 행씩 기록한다.
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
