@@ -1,4 +1,4 @@
-"""저장된 VALID prediction의 입력 로딩, 실행 범위, 결과 저장을 공유한다."""
+"""저장된 VALID prediction의 입력 로딩, 실행 범위 및 결과 저장을 담당한다."""
 
 from __future__ import annotations
 
@@ -30,8 +30,6 @@ MODEL_FILES = {
     "dual_point_ae": "{plmn}_dual_point_ae_valid.json",
     "dual_ae": "{plmn}_dual_ae_valid.json",
 }
-
-VUS_FIELDS = ("vus_pr", "vus_roc", "r_auc_pr", "auc_pr", "vus_window")
 
 
 def score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:

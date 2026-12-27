@@ -1,7 +1,7 @@
 """RoCA validation 결과를 공통 prediction JSON 형식으로 저장한다.
 
 이 파일은 모델을 학습하지 않는다.
-run_plmn.py에서 이미 계산된 score, threshold, validation label을 받아
+run_plmn.py에서 이미 계산된 score, threshold, 평가 결과를 받아
 연속 anomaly segment와 metric을 정리하여 prediction JSON을 만든다.
 """
 
@@ -14,8 +14,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
-from core.metrics import evaluate_valid
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PRED_DIR = os.path.join(_REPO, "data", "predictions")
@@ -72,7 +70,7 @@ def write_roca_prediction(
     plmn: str,
     times_valid: pd.Series,
     scores_valid: np.ndarray,
-    y_valid: np.ndarray,
+    eval_bundle: dict[str, Any],
     threshold: float,
     feature_columns: list[str],
     window: int,
@@ -89,18 +87,12 @@ def write_roca_prediction(
     pred = np.isfinite(scores) & (scores > threshold)
     labels = _mask_to_labels(times_valid, pred, scores, source=source)
 
-    # ClusterAE/HourAE와 동일한 공통 metric 함수를 사용해 비교 조건을 맞춘다.
-    eval_bundle = evaluate_valid(
-        y_valid,
-        scores,
-        threshold,
-        vus_window=None,
-        sample_minutes=5.0,
-    )
+    # train_and_eval()에서 이미 계산한 평가 결과를 받으므로 평가를 다시 수행하지 않는다.
     point = eval_bundle["point"]
     event = eval_bundle["event"]
     op = eval_bundle["operational"]
-    vus = eval_bundle["vus"]
+    # VUS 계열 지표를 metrics와 paper_metrics에 모두 기록한다.
+    vus = {"primary_metric": "vus_pr", **eval_bundle["vus"]}
 
     # 원본 시계열의 시간축에 맞추기 위해 다른 모델과 동일한 UTC 시각 문자열로 저장한다.
     times_iso = [
@@ -136,6 +128,7 @@ def write_roca_prediction(
             ),
         },
         "metrics": {
+            **vus,
             "eval_split": "valid",
             "test_held_out": True,
             "score_distribution": eval_bundle.get("score_distribution"),
@@ -163,6 +156,8 @@ def write_roca_prediction(
             **(metrics_extra or {}),
         },
         "paper_metrics": {
+            **vus,
+            "pr_auc": eval_bundle.get("pr_auc"),
             "event": {
                 "f1": event.get("f1"),
                 "precision": event.get("precision"),

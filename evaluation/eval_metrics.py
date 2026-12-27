@@ -49,6 +49,8 @@ def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any
     # 기존 dict와 새 지표를 병합한다. 같은 키는 새 평가 결과로 덮어쓴다.
     # score, 예측 이벤트, checkpoint 및 모델별 학습 정보는 변경하지 않는다.
     doc["metrics"] = {**(doc.get("metrics") or {}), **flat}
+    # 과거 VUS 재사용 판정용 해시는 더 이상 사용하지 않으므로 기존 결과에서도 제거한다.
+    doc["metrics"].pop("evaluation_input_signature", None)
     doc["paper_metrics"] = {**(doc.get("paper_metrics") or {}), **paper}
     evaluated_at = datetime.now(timezone.utc).isoformat()
     doc["metrics_evaluated_at"] = evaluated_at
@@ -69,11 +71,10 @@ def evaluate_file(path: Path, *, vus_window: int | None = None) -> dict[str, Any
         # 예: flat = {"primary_metric": "vus_pr", "vus_pr": 0.85, "f1": 0.72}
         #     제외 후 {"vus_pr": 0.85, "f1": 0.72}.
         # 앞의 **는 이 dict를 row 내부에 펼쳐 각 평가 지표를 개별 항목으로 추가한다.
-        # 대표 지표 이름, 입력 해시, score 분포·이벤트별 상세 진단은 prediction JSON에는
+        # 대표 지표 이름, score 분포·이벤트별 상세 진단은 prediction JSON에는
         # 유지하되 사업자/모델 간 성능 비교용 CSV/JSON 요약에는 포함하지 않는다.
         **{key: value for key, value in flat.items()
-           if key not in ("primary_metric", "evaluation_input_signature",
-                          "score_distribution", "event_score_diagnostics")},
+           if key not in ("primary_metric", "score_distribution", "event_score_diagnostics")},
     }
     return row
 

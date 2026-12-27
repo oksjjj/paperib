@@ -347,7 +347,7 @@ def train_and_eval(
             plmn=plmn,
             times_valid=times_valid,
             scores_valid=valid_scores,
-            y_valid=y_valid,
+            eval_bundle=eval_bundle,
             threshold=thr,
             feature_columns=prep["cols"],
             window=cfg.window_size,
@@ -355,8 +355,6 @@ def train_and_eval(
             metrics_extra={
                 "model": "roca",
                 "threshold_quantile": float(threshold_quantile),
-                "score_distribution": eval_bundle.get("score_distribution"),
-                "event_score_diagnostics": eval_bundle.get("event_score_diagnostics"),
                 "upstream": "ruiking04/RoCA",
                 "train_method": cfg.train_method,
                 "nu": cfg.nu,

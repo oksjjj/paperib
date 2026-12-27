@@ -37,24 +37,6 @@
 - `results/metrics_summary.csv/json`에 VUS를 포함한 전체 평가 지표를 이번 실행의 성공한 결과로 저장한다.
 - TEST는 평가하지 않는다. 누락된 prediction이나 GT 파일은 건너뛰거나 오류로 표시하며, 유효한 score/threshold가 없는 경우 임의로 평가하지 않는다.
 
-## VUS만 재평가
-
-저장된 validation score JSON을 사용해 모델 재학습 없이 VUS 지표를 계산합니다. 전체 지표 재평가와 동일하게 초기 warm-up을 제외합니다.
-
-```bash
-.venv/bin/python -m evaluation.eval_vus --all
-```
-
-모델을 제한하려면:
-
-```bash
-.venv/bin/python -m evaluation.eval_vus --all --models cluster_ae hour_ae roca
-```
-
-결과는 각 prediction JSON의 `paper_metrics` / `metrics`에 기록되고 콘솔에 출력된다.
-전체 평가 요약 파일을 갱신하려면 `evaluation.eval_metrics`를 실행한다.
-
-
 ## 콘솔 출력 형식
 
 진행 안내, 저장 위치, 오류 메시지는 한국어로 표시한다. 학습 및 수치 로그는 `Epoch`, `Loss`, `train_samples`, `stage1_loss`, `final_loss`, `FA/day` 등 통상적인 영어 용어를 사용한다.
@@ -99,4 +81,4 @@ RoCA는 외부 모델의 별도 CLI를 유지하며, `--plmn`으로 한 사업�
 .venv/bin/python scripts/run_all_models.py
 ```
 
-`core/features.py`의 `PAPER_PLMNS`를 직접 사용하여 HourAE, ClusterAE, TimeAE, RoCA, DualAE를 각각 학습·평가하고 prediction JSON의 VUS 평가 결과를 갱신한다. 전체 평가 요약 파일은 학습 후 `evaluation.eval_metrics --all`(한 사업자만 학습했으면 `--plmn P0480`)로 갱신한다. 한 사업자만 확인할 때는 `--plmn P0480`을 추가한다. TEST는 기본 실험에서 보류한다. 자체 모델의 방금 계산한 VUS는 입력 및 window가 동일한 때만 재사용한다. RoCA는 별도 학습·export 및 재평가 흐름을 유지한다.
+`core/features.py`의 `PAPER_PLMNS`를 직접 사용하여 HourAE, ClusterAE, TimeAE, RoCA, DualAE를 각각 한 번씩 학습·평가한다. 각 모델이 학습 단계에서 계산한 VALID 평가 결과를 prediction JSON에 저장하므로 전체 학습 후 별도로 평가를 반복하지 않는다. RoCA는 자체 export 경로에 이미 계산한 평가 결과를 전달한다. 한 사업자만 확인할 때는 `--plmn P0480`을 추가한다. TEST는 기본 실험에서 보류한다. 전체 평가 요약 파일을 갱신할 때는 학습 없이 `evaluation.eval_metrics --all`(한 사업자만 지정할 때는 `--plmn P0480`)을 실행한다.

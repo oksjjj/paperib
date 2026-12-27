@@ -28,7 +28,7 @@ from models.config import (
     AEConfig, ClusterAEConfig, MIN_AE_TRAIN_POINTS, MIN_CONTEXT_COUNT, add_ae_arguments,
     ae_config_values, ae_target_plmns, validate_ae_arguments,
 )
-from evaluation import eval_vus, eval_metrics, prediction_eval
+from evaluation import eval_metrics, prediction_eval
 from scripts import run_all_models
 
 
@@ -152,13 +152,19 @@ class CommonRegression(unittest.TestCase):
         vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 2}
         with tempfile.TemporaryDirectory() as folder, \
                 patch.object(roca_predictions, "PRED_DIR", folder), \
-                patch.object(metrics, "vus_pr", return_value=vus):
+                patch.object(metrics, "vus_pr", return_value=vus) as calculate:
+            bundle = metrics.evaluate_valid(scores > 1., scores, 1.)
             path = roca_predictions.write_roca_prediction(
                 plmn="P0480", times_valid=times, scores_valid=scores,
-                y_valid=scores > 1., threshold=1., feature_columns=["M971"],
+                eval_bundle=bundle, threshold=1., feature_columns=["M971"],
                 window=2, split={},
             )
             exported = predictions.read_json(Path(path))
+            # 이미 계산한 VUS를 추가 평가 없이 두 metric 형식에 저장한다.
+            calculate.assert_called_once()
+            for key, value in vus.items():
+                self.assertEqual(exported["metrics"][key], value)
+                self.assertEqual(exported["paper_metrics"][key], value)
         self.assertEqual(exported["feature_columns"], ["M971"])
         self.assertEqual(exported["threshold"], 1.)
         self.assertNotIn("threshold", exported["score_series"])
@@ -188,7 +194,6 @@ class CommonRegression(unittest.TestCase):
             ("event_score_diagnostics", lambda: metrics.event_score_diagnostics(y, short, 1.)),
             ("vus_pr", lambda: metrics.vus_pr(y, short)),
             ("evaluate_valid", lambda: metrics.evaluate_valid(y, short, 1.)),
-            ("evaluation_input_signature", lambda: metrics.evaluation_input_signature(y, short)),
         ):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(ValueError, r"시계열 길이가 다릅니다:.*=3.*=2"):
@@ -211,7 +216,6 @@ class CommonRegression(unittest.TestCase):
         self.assertEqual(result["n_eval"], 3)
         np.testing.assert_array_equal(evaluate.call_args.args[0], y[1:])
         np.testing.assert_array_equal(evaluate.call_args.args[1], scores[1:])
-        self.assertEqual(result["evaluation_input_signature"], metrics.evaluation_input_signature(y, scores))
 
     def test_vus_window_resolved_only_when_needed(self):
         y = np.array([0, 1, 1, 0, 0, 0, 0, 0])
@@ -261,7 +265,7 @@ class CommonRegression(unittest.TestCase):
                     self.assertEqual(result["vus_window"], 1)
             stub.get_metrics.assert_not_called()
 
-    def test_prediction_and_vus_reuse(self):
+    def test_prediction_payload(self):
         times = pd.Series(pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC"))
         y = np.array([False, True, True, False, False, False, False, False])
         scores = np.array([0., 2., 3., .5, 0., 0., 0., 0.])
@@ -286,22 +290,10 @@ class CommonRegression(unittest.TestCase):
             self.assertNotIn("score_polarity", payload)
             self.assertNotIn("score_polarity", predictions.paper_metric_payload(bundle))
             path = Path(predictions.save_prediction(payload, root))
-            gt = root / "P0480_labels.json"
-            gt.write_text("{}", encoding="utf-8")
-            doc = {"labels": [{"start": times[1].isoformat(), "end": times[2].isoformat()}]}
-            with patch.object(prediction_eval, "label_path", return_value=gt), patch.object(prediction_eval, "load_labels", return_value=doc), patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
-                row = eval_vus.evaluate_file(path, reuse_own_metrics=True)
-                self.assertEqual(row["vus_pr"], .8)
-                calculate.assert_not_called()
-                eval_vus.evaluate_file(path)
-                calculate.assert_called_once()
-                doc["labels"][0]["end"] = times[3].isoformat()
-                with patch.object(eval_vus, "resolve_vus_window",
-                                  wraps=metrics.resolve_vus_window) as resolve:
-                    eval_vus.evaluate_file(path, reuse_own_metrics=True)
-                    resolve.assert_called_once()
-                self.assertEqual(calculate.call_count, 2)
-                self.assertEqual(calculate.call_args.kwargs["sliding_window"], 3)
+            saved = predictions.read_json(path)
+            for key, value in vus.items():
+                self.assertEqual(saved["metrics"][key], value)
+                self.assertEqual(saved["paper_metrics"][key], value)
 
     def test_full_metric_reevaluation(self):
         """기존 점수/threshold/학습 정보는 유지하고 두 metric 형식만 갱신한다."""
@@ -319,7 +311,7 @@ class CommonRegression(unittest.TestCase):
                 "raw_reconstruction_mse": scores, "context_ids": [0] * 10,
             },
             "metrics": {"event_f1": 1., "event_precision": 1., "event_recall": 1.,
-                        "extra": "preserve"},
+                        "extra": "preserve", "evaluation_input_signature": "old"},
             "paper_metrics": {"event": {"f1": 1., "precision": 1., "recall": 1.}},
         }
         with tempfile.TemporaryDirectory() as folder:
@@ -343,6 +335,7 @@ class CommonRegression(unittest.TestCase):
             for metadata in (exported, exported["metrics"], exported["paper_metrics"]):
                 self.assertNotIn("score_polarity", metadata)
             self.assertEqual(exported["metrics"]["extra"], "preserve")
+            self.assertNotIn("evaluation_input_signature", exported["metrics"])
             self.assertEqual(exported["metrics"]["n_eval"], 8)
             self.assertEqual(exported["metrics"]["tn"], 8)
             self.assertEqual(row["false_alarms_per_day"], 0.)
@@ -367,21 +360,8 @@ class CommonRegression(unittest.TestCase):
             self.assertTrue(pd.isna(summary.loc[0, "event_f1"]))
             self.assertEqual(summary.loc[0, "false_alarms_per_day"], 0.)
             # VUS 항목까지 전체 요약에 포함하고 별도의 VUS 요약은 생성하지 않는다.
-            for key in prediction_eval.VUS_FIELDS:
+            for key in vus:
                 self.assertIn(key, summary.columns)
-            self.assertFalse((root / "vus_summary.json").exists())
-            self.assertFalse((root / "vus_summary.csv").exists())
-
-            # VUS만 재평가할 때 전체 지표 요약을 덮어쓰거나 별도 파일을 생성하지 않는다.
-            before = (root / "metrics_summary.json").read_bytes()
-            with patch.object(prediction_eval, "RESULT_DIR", root), \
-                    patch.object(prediction_eval, "PRED_DIR", root), \
-                    patch.object(prediction_eval, "label_path", return_value=gt), \
-                    patch.object(prediction_eval, "load_labels", return_value={"labels": []}), \
-                    patch.object(eval_vus, "vus_pr", return_value=vus), \
-                    patch("sys.argv", ["eval_vus", "--plmn", "P0480", "--models", "cluster_ae"]):
-                eval_vus.main()
-            self.assertEqual((root / "metrics_summary.json").read_bytes(), before)
             self.assertFalse((root / "vus_summary.json").exists())
             self.assertFalse((root / "vus_summary.csv").exists())
 
@@ -422,21 +402,6 @@ class CommonRegression(unittest.TestCase):
                 self.assertNotIn("score_polarity", exported["paper_metrics"])
                 self.assertNotIn("score_polarity", exported)
                 self.assertNotIn("feature_mode", exported)
-
-    def test_vus_only_uses_same_warmup_region(self):
-        y = np.array([1, 0, 0, 1, 0, 0, 0, 0, 0, 0], bool)
-        scores = np.array([np.nan, np.nan, 0., 2., 0., 0., 0., 0., 0., 0.])
-        vus = {"vus_pr": .8, "auc_pr": .7, "r_auc_pr": .75, "vus_roc": .9, "vus_window": 1}
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "P0480_roca.json"
-            path.write_text("{}", encoding="utf-8")
-            with patch.object(eval_vus, "load_evaluation_input",
-                              return_value=({"model": "roca"}, "P0480", y, scores)), \
-                    patch.object(eval_vus, "vus_pr", return_value=vus) as calculate:
-                row = eval_vus.evaluate_file(path)
-                np.testing.assert_array_equal(calculate.call_args.args[0], y[2:])
-                np.testing.assert_array_equal(calculate.call_args.args[1], scores[2:])
-                self.assertEqual(row["n_gt_points"], 1)
 
     def test_cluster_checkpoint_uses_common_payload(self):
         # 임계값 비교 실험용 데이터 없이 공통 AE checkpoint 형식만 저장한다.
@@ -518,7 +483,6 @@ class CommonRegression(unittest.TestCase):
             call("models.timeae.run_plmn", "--plmn", "P0480"),
             call("models.roca.run_plmn", "--plmn", "P0480"),
             call("models.dualae.run_plmn", "--plmn", "P0480"),
-            call("evaluation.eval_vus", "--plmn", "P0480", "--reuse-own-metrics"),
         ])
 
     def test_cli_defaults(self):

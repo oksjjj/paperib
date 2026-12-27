@@ -25,6 +25,8 @@ def main() -> None:
     args = parser.parse_args()
     plmns = (args.plmn,) if args.plmn else PAPER_PLMNS
 
+    # 각 runner는 학습 후 VALID 평가까지 수행하고 prediction JSON에 결과를 저장한다.
+    # 추가 평가를 호출하지 않으며, 전체 요약 갱신은 evaluation.eval_metrics로 별도 수행한다.
     for plmn in plmns:
         print(f"===== {plmn} =====", flush=True)
         # 각 모델은 독립 실행된다. 전체 학습을 요청한 경우 각각 한 번씩 실행한다.
@@ -33,11 +35,6 @@ def main() -> None:
         execute("models.timeae.run_plmn", "--plmn", plmn)
         execute("models.roca.run_plmn", "--plmn", plmn)
         execute("models.dualae.run_plmn", "--plmn", plmn)
-
-    scope = ("--plmn", args.plmn) if args.plmn else ("--all",)
-    # 방금 학습한 자체 AE의 VUS를 가능한 경우 재사용하며 prediction JSON을 갱신한다.
-    # 전체 요약 파일을 갱신할 때는 학습 없이 evaluation.eval_metrics를 별도 실행한다.
-    execute("evaluation.eval_vus", *scope, "--reuse-own-metrics")
 
 
 if __name__ == "__main__":

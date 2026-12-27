@@ -100,7 +100,6 @@ def metric_payload(bundle: dict[str, Any]) -> dict[str, Any]:
     vus = bundle["vus"]
     return {
         "primary_metric": "vus_pr",
-        "evaluation_input_signature": bundle.get("evaluation_input_signature"),
         "vus_pr": bundle["primary"]["vus_pr"],
         "vus_roc": vus.get("vus_roc"),
         "auc_pr": vus.get("auc_pr"),
@@ -196,6 +195,10 @@ def prediction_payload(
         "n_scores": int(np.isfinite(scores).sum()),
         "n_pred_points": int(pred.sum()), "n_pred_segments": len(labels),
         "split": split, "labels": labels, "metrics": metric_payload(bundle),
+        # 학습 중 계산한 동일 bundle에서 상세 평가 결과도 정리한다. 재평가는 하지 않는다.
+        "paper_metrics": paper_metric_payload(
+            bundle, eval_split=eval_split, threshold=threshold, threshold_method=threshold_method,
+        ),
         "score_series": {
             "times": [pd.Timestamp(t).isoformat() for t in times],
             "scores": finite_values(scores),
