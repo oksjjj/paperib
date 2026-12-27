@@ -35,6 +35,8 @@ def main() -> None:
         execute("models.dualae.run_plmn", "--plmn", plmn)
 
     scope = ("--plmn", args.plmn) if args.plmn else ("--all",)
+    # 방금 학습한 자체 AE의 VUS를 가능한 경우 재사용하며 prediction JSON을 갱신한다.
+    # 전체 요약 파일을 갱신할 때는 학습 없이 evaluation.eval_metrics를 별도 실행한다.
     execute("evaluation.eval_vus", *scope, "--reuse-own-metrics")
 
 

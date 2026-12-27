@@ -19,8 +19,7 @@ results/
 
 `python -m evaluation.eval_metrics --all` 실행 시:
 
-- `metrics_summary.csv/json`: 사업자·모델별 전체 평가 지표
-- `vus_summary.csv/json`: VUS 계열 평가 지표
+- `metrics_summary.csv/json`: 사업자·모델별 전체 평가 지표(VUS 포함)
 
 각 prediction JSON의 `metrics`와 `paper_metrics`도 갱신한다.
 일부 사업자/모델만 평가하면 요약은 이번 실행에서 성공한 범위의 결과로 덮어쓴다.

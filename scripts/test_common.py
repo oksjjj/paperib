@@ -366,6 +366,24 @@ class CommonRegression(unittest.TestCase):
             summary = pd.read_csv(root / "metrics_summary.csv")
             self.assertTrue(pd.isna(summary.loc[0, "event_f1"]))
             self.assertEqual(summary.loc[0, "false_alarms_per_day"], 0.)
+            # VUS 항목까지 전체 요약에 포함하고 별도의 VUS 요약은 생성하지 않는다.
+            for key in prediction_eval.VUS_FIELDS:
+                self.assertIn(key, summary.columns)
+            self.assertFalse((root / "vus_summary.json").exists())
+            self.assertFalse((root / "vus_summary.csv").exists())
+
+            # VUS만 재평가할 때 전체 지표 요약을 덮어쓰거나 별도 파일을 생성하지 않는다.
+            before = (root / "metrics_summary.json").read_bytes()
+            with patch.object(prediction_eval, "RESULT_DIR", root), \
+                    patch.object(prediction_eval, "PRED_DIR", root), \
+                    patch.object(prediction_eval, "label_path", return_value=gt), \
+                    patch.object(prediction_eval, "load_labels", return_value={"labels": []}), \
+                    patch.object(eval_vus, "vus_pr", return_value=vus), \
+                    patch("sys.argv", ["eval_vus", "--plmn", "P0480", "--models", "cluster_ae"]):
+                eval_vus.main()
+            self.assertEqual((root / "metrics_summary.json").read_bytes(), before)
+            self.assertFalse((root / "vus_summary.json").exists())
+            self.assertFalse((root / "vus_summary.csv").exists())
 
     def test_reevaluation_without_polarity_and_missing_threshold(self):
         times = pd.date_range("2026-01-01", periods=8, freq="5min", tz="UTC")

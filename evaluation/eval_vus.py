@@ -4,7 +4,7 @@
 모델 재학습은 하지 않는다.
 저장된 validation score series와 같은 시간축의 전문가 label mask를 만든 뒤
 core.metrics.vus_pr()로 VUS를 계산하고, prediction JSON에 다시 기록한다.
-마지막으로 모델/사업자별 결과를 summary CSV/JSON으로 저장한다.
+모델/사업자별 결과는 콘솔에 출력하며 전체 지표 요약 파일은 eval_metrics.py에서 갱신한다.
 
 사용 예:
   .venv/bin/python -m evaluation.eval_vus --all
@@ -29,7 +29,7 @@ if str(ROOT) not in sys.path:
 from core.metrics import evaluation_input_signature, evaluation_slice, resolve_vus_window, vus_pr
 from evaluation.prediction_eval import (
     VUS_FIELDS, load_evaluation_input, add_prediction_arguments,
-    run_prediction_evaluation, write_summary, update_prediction,
+    run_prediction_evaluation, update_prediction,
 )
 
 
@@ -106,9 +106,9 @@ def main() -> None:
             f"VUS-window={row['vus_window']}"
         )
 
-    rows = run_prediction_evaluation(args, evaluate, format_row)
-    # VUS만 재평가한 rows에는 이미 VUS 관련 요약 항목만 있으므로 별도 fields 지정이 필요 없다.
-    write_summary(rows, "vus_summary")
+    # prediction JSON의 VUS 관련 항목을 갱신하고 콘솔에 출력한다.
+    # 전체 지표 요약(metrics_summary.csv/json)은 eval_metrics.py에서만 저장한다.
+    run_prediction_evaluation(args, evaluate, format_row)
 
 
 if __name__ == "__main__":

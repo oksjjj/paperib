@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 from core.metrics import evaluate_valid
 from core.predictions import metric_payload, paper_metric_payload
 from evaluation.prediction_eval import (
-    VUS_SUMMARY_FIELDS, add_prediction_arguments, load_evaluation_input,
+    add_prediction_arguments, load_evaluation_input,
     run_prediction_evaluation, write_summary, update_prediction,
 )
 
@@ -97,12 +97,9 @@ def main() -> None:
 
     print("저장된 VALID score와 threshold로 전체 지표를 재평가합니다.")
     rows = run_prediction_evaluation(args, evaluate, format_row)
-    # 첫 번째 호출: 모든 평가 지표를 metrics_summary.csv/json에 저장한다.
+    # VUS를 포함한 전체 평가 지표를 하나의 요약 파일명(metrics_summary)으로 저장한다.
+    # JSON과 CSV는 내용이 같으며, VUS 관련 지표를 별도 요약 파일로 중복 저장하지 않는다.
     write_summary(rows, "metrics_summary")
-    # 두 번째 호출: 같은 평가 결과에서 사업자/모델 식별 정보와 VUS 관련 항목만 골라
-    # 기존 VUS 전용 요약 파일(vus_summary.csv/json)도 갱신한다.
-    # 평가를 두 번 하는 것이 아니라, 한 번 계산한 rows를 서로 다른 항목 구성으로 저장한다.
-    write_summary(rows, "vus_summary", fields=VUS_SUMMARY_FIELDS)
 
 
 if __name__ == "__main__":

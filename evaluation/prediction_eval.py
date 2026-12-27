@@ -32,9 +32,6 @@ MODEL_FILES = {
 }
 
 VUS_FIELDS = ("vus_pr", "vus_roc", "r_auc_pr", "auc_pr", "vus_window")
-VUS_SUMMARY_FIELDS = (
-    "plmn", "model", "file", "n_scores", "n_gt_points", *VUS_FIELDS,
-)
 
 
 def score_series(doc: dict[str, Any]) -> tuple[pd.DatetimeIndex, np.ndarray]:
@@ -140,24 +137,16 @@ def update_prediction(path: Path, doc: dict[str, Any]) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def write_summary(rows: list[dict[str, Any]], name: str, *, fields=None) -> None:
+def write_summary(rows: list[dict[str, Any]], name: str) -> None:
     """이번 실행에서 평가에 성공한 사업자/모델별 결과를 JSON과 CSV로 저장한다.
 
     rows: 사업자 및 모델별 평가 결과 dict의 리스트. dict 하나가 CSV의 한 행이 된다.
     name: 확장자를 제외한 파일명. 예: "metrics_summary" → metrics_summary.json / .csv.
-    fields: 저장할 항목 이름과 순서. None이면 rows의 모든 항목을 저장한다.
     이 함수는 평가 지표를 다시 계산하지 않고 전달받은 결과만 저장한다.
     """
     # 성공한 평가 결과가 없으면 기존 요약 파일을 빈 파일로 덮어쓰지 않는다.
     if not rows:
         return
-
-    # fields가 지정되면 각 row에서 필요한 키와 값만 골라 새 dict 리스트를 만든다.
-    # 예: row={"plmn": "P0480", "f1": 0.8, "vus_pr": 0.9},
-    #     fields=("plmn", "vus_pr") → {"plmn": "P0480", "vus_pr": 0.9}.
-    # row.get(key)는 키가 없으면 None을 반환한다. 기존 rows 자체는 변경하지 않는다.
-    if fields is not None:
-        rows = [{key: row.get(key) for key in fields} for row in rows]
 
     # parents=True: 상위 폴더가 없으면 함께 생성, exist_ok=True: 이미 있어도 오류를 내지 않는다.
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
