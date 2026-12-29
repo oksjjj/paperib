@@ -39,15 +39,14 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
     sq = np.ascontiguousarray(sequence)
     # sq.shape는 1차원 입력이면 (T,), 2차원 입력이면 (T, F)이다.
     # 두 경우 모두 sq.shape[0]은 전체 시점 수 T이고, F는 시점당 특성 수이다.
-    # a는 마지막으로 완성된 window 뒤에 남는 시점 수이다.
-    # 첫 window가 window_size개 시점을 차지하므로 T - window_size만큼 더 이동할 수 있다.
-    # 이 거리를 time_step으로 나눈 몫은 이동 횟수이고, 나머지는 뒤에 남는 시점 수이다.
-    # 아래에서 window 개수를 구할 때는 첫 window도 세므로 이동 횟수에 1을 더한다.
-    # 이는 나누기 전에 time_step을 더하는 것과 같다. 여기서는 % time_step으로 나머지만
-    # 구하므로 + time_step을 생략해도 a는 같다.
-    # 예를 들어 T=9, window_size=4, time_step=2이면 window는 인덱스 0~3, 2~5, 4~7을 포함한다.
-    # 마지막 인덱스 8만 남으므로 a = (9 - 4 + 2) % 2 = 1이다.
-    a = (sq.shape[0] - window_size + time_step) % time_step
+    # 첫 window가 인덱스 0부터 window_size개 시점을 차지하므로 뒤에 T - window_size개가 남는다.
+    # window를 한 번 이동할 때마다 끝점도 time_step만큼 이동한다.
+    # 따라서 남은 길이를 time_step으로 나눈 몫은 이동 가능한 횟수이고,
+    # 나머지 a는 마지막 window 뒤에 남아 다음 이동에 부족한 시점 수이다.
+    # 첫 window를 세기 위한 +1은 window 개수를 구할 때만 필요하다.
+    # 예를 들어 T=9, window_size=4, time_step=2이면 9 - 4 = 2 × 2 + 1이다.
+    # 두 번 이동하면 0~3, 2~5, 4~7까지 총 3개 window가 만들어지고 인덱스 8만 남는다(a=1).
+    a = (sq.shape[0] - window_size) % time_step
     if sq.ndim == 1:
         if a != 0:
             sq = sq[: sq.shape[0] - a]
