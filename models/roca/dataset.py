@@ -37,7 +37,11 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
     # 단, NumPy의 strides는 바이트 단위이고 PyTorch의 stride()는 원소 개수 단위다.
     # 위 예에서 한 시점 이동은 NumPy에서는 12바이트, PyTorch에서는 원소 3개에 해당한다.
     sq = np.ascontiguousarray(sequence)
-    # 완전한 window가 만들어지지 않는 마지막 나머지 시점 수를 계산한다.
+    # sq.shape는 1차원 입력이면 (T,), 2차원 입력이면 (T, F)이다.
+    # 두 경우 모두 sq.shape[0]은 전체 시점 수 T이고, F는 시점당 특성 수이다.
+    # a는 마지막으로 완성된 window 뒤에 남는 시점 수이다.
+    # 예를 들어 T=9, window_size=4, time_step=2이면 window는 인덱스 0~3, 2~5, 4~7을 포함한다.
+    # 마지막 인덱스 8만 남으므로 a = (9 - 4 + 2) % 2 = 1이다.
     a = (sq.shape[0] - window_size + time_step) % time_step
     if sq.ndim == 1:
         if a != 0:
