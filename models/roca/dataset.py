@@ -33,6 +33,9 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
     # 예를 들어 시점마다 특성이 3개인 float32 배열은 한 시점이 3 × 4 = 12바이트를 차지한다.
     # 아래에서는 이처럼 원소 크기와 특성 수로 다음 시점까지의 바이트 간격(stride)을 계산하므로
     # 실제 메모리 배치도 이 계산과 일치해야 window가 올바른 시점을 참조한다.
+    # PyTorch의 sequence.contiguous()도 기본 설정에서 같은 역할을 한다.
+    # 단, NumPy의 strides는 바이트 단위이고 PyTorch의 stride()는 원소 개수 단위다.
+    # 위 예에서 한 시점 이동은 NumPy에서는 12바이트, PyTorch에서는 원소 3개에 해당한다.
     sq = np.ascontiguousarray(sequence)
     # 완전한 window가 만들어지지 않는 마지막 나머지 시점 수를 계산한다.
     a = (sq.shape[0] - window_size + time_step) % time_step
