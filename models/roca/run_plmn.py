@@ -184,6 +184,10 @@ def train_and_eval(
 
     # TRAIN 시계열을 겹치는 window로 변환한다.
     # 기본값 window=32, time_step=16이므로 학습 window는 16 point씩 이동한다.
+    # train_s.shape = (T, F)에서 T는 TRAIN 전체 시점 수, F는 시점당 특성 수이다.
+    # train_nct.shape = (N, F, cfg.window_size)이며 각 특성이 Conv1d의 한 채널이 된다.
+    # N은 학습 window 개수로, 기본 설정에서는 N = (T - 32) // 16 + 1이다.
+    # 예를 들어 T=64이면 0~31, 16~47, 32~63 구간이 만들어져 shape는 (3, F, 32)가 된다.
     train_nct, _ = block_to_nct(
         train_s,
         window=cfg.window_size,
