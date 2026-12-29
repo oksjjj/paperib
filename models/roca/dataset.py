@@ -73,14 +73,18 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
     else:
         raise ValueError(f"1차원 또는 2차원이어야 합니다 (ndim={sq.ndim})")
 
-    # as_strided()는 sq의 데이터를 복사하지 않고 같은 메모리를 여러 window 형태로 보여 주는 배열(view)을 만든다.
+    # np.lib.stride_tricks는 배열의 메모리 접근 간격(stride)을 이용해 다양한 view를 만드는 NumPy 모듈이다.
+    # 이 모듈의 as_strided()는 sq의 데이터를 복사하지 않고 같은 메모리를 여러 window 형태로 보여 주는 배열(view)을 만든다.
     # shape는 각 축의 크기, strides는 각 축의 인덱스가 1 증가할 때 이동할 바이트 수를 지정한다.
     # 예를 들어 sq = [0, 1, 2, 3, 4, 5, 6, 7]이 float32 배열이면 원소 하나는 4바이트이다.
     # shape=(3, 4), strides=(8, 4)이면 한 행에서 4바이트씩 이동하며 값 4개를 읽고,
     # 다음 행은 이전 행의 시작점에서 8바이트(원소 2개) 뒤에 시작한다.
     # 따라서 view는 [[0, 1, 2, 3], [2, 3, 4, 5], [4, 5, 6, 7]]이 된다.
     # 이때 view[0, 2]와 view[1, 0]은 모두 sq[2]를 가리켜 한쪽을 바꾸면 다른 쪽과 sq도 바뀐다.
-    # .copy()는 각 위치의 값을 새 배열에 복사하므로 한 window를 수정해도 다른 window와 sq는 그대로 유지된다.
+    # result = view.copy()로 복사하면 다음 두 가지가 달라진다.
+    # 1. result는 sq와 별도의 메모리에 저장되므로 result를 수정해도 sq는 바뀌지 않는다.
+    # 2. result 안에서도 겹쳤던 값이 각 위치에 따로 저장되므로 window끼리 같은 원소를 공유하지 않는다.
+    # 예를 들어 result[0, 2] = 99로 바꿔도 result[1, 0]과 sq[2]는 모두 2로 유지된다.
     return np.lib.stride_tricks.as_strided(sq, shape=shape, strides=stride).copy()
 
 
