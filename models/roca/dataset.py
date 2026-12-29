@@ -28,7 +28,11 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
 
     반환 shape는 입력이 2차원일 때 (N, window, F)다.
     """
-    # 연속 메모리를 확보한 뒤 stride로 window를 표현할 수 있도록 준비한다.
+    # np.ascontiguousarray()는 배열의 원소가 행 순서(C 순서)로 메모리에 연속되도록 한다.
+    # 이미 이 순서로 연속된 배열은 그대로 사용하고, 슬라이싱 등으로 원소 사이에 간격이 있으면 복사한다.
+    # 예를 들어 시점마다 특성이 3개인 float32 배열은 한 시점이 3 × 4 = 12바이트를 차지한다.
+    # 아래에서는 이처럼 원소 크기와 특성 수로 다음 시점까지의 바이트 간격(stride)을 계산하므로
+    # 실제 메모리 배치도 이 계산과 일치해야 window가 올바른 시점을 참조한다.
     sq = np.ascontiguousarray(sequence)
     # 완전한 window가 만들어지지 않는 마지막 나머지 시점 수를 계산한다.
     a = (sq.shape[0] - window_size + time_step) % time_step
