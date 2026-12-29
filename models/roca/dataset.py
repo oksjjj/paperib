@@ -144,7 +144,13 @@ def block_to_nct(
     wins = subsequences(block, window, time_step)
     n = wins.shape[0]
 
-    # i번째 window가 원본 block에서 끝나는 위치를 계산한다. 인덱스는 0부터 시작한다.
+    # 각 window의 이상 점수를 해당 window의 마지막 시점에 배치하기 위해 원본 block에서의 인덱스를 구한다.
+    # 첫 window는 인덱스 0부터 window개 시점을 포함하므로 마지막 인덱스는 window - 1이다.
+    # window가 time_step씩 이동하므로 ends[i] = (window - 1) + i * time_step이다.
+    # np.arange(start, stop, step)는 stop을 포함하지 않는다. 따라서 stop을 첫 종료 인덱스에서
+    # n번 이동한 위치로 지정하면 i가 0부터 n - 1까지인 종료 인덱스 n개가 생성된다.
+    # 예를 들어 window=4, time_step=2, n=3이면 각 구간은 0~3, 2~5, 4~7이다.
+    # np.arange(3, 9, 2)는 9를 제외하므로 ends는 [3, 5, 7]이 된다.
     ends = np.arange(window - 1, window - 1 + n * time_step, time_step, dtype=np.int64)
     if len(ends) > n:
         ends = ends[:n]
