@@ -39,8 +39,6 @@ class base_Model(nn.Module):
         self.dataset = configs.dataset
         self.input_channels = configs.input_channels
         self.final_out_channels = configs.final_out_channels
-        # 원본 구현은 features_len을 설정값으로 받았지만,
-        # paperib에서는 아래 dummy forward로 실제 CNN 출력 길이를 자동 계산한다.
         self.project_channels = configs.project_channels
         self.hidden_size = configs.hidden_size
         self.window_size = configs.window_size
@@ -49,9 +47,7 @@ class base_Model(nn.Module):
         self.kernel_size = configs.kernel_size
         self.stride = configs.stride
         self.dropout = configs.dropout
-        # 원본 RoCA는 데이터셋별로 features_len을 수동 설정했다.
-        # paperib는 window_size가 달라져도 Linear layer 크기가 깨지지 않도록
-        # dummy 입력을 CNN에 통과시켜 실제 출력 길이를 다시 계산한다.
+        # 원본의 데이터셋별 수식으로 CNN을 통과한 뒤 남는 시간축 길이를 계산한다.
         if self.dataset == 'IOpsCompetition' or self.dataset == 'UCR':
             self.features_len = math.floor(0.25 * self.window_size / self.stride) + 2
         else:
@@ -89,18 +85,6 @@ class base_Model(nn.Module):
             nn.ReLU(),
             nn.MaxPool1d(kernel_size=2, stride=2, padding=1),
         )
-
-        # 실제 입력과 같은 (B=1, C, T) dummy tensor를 만들어
-        # CNN 통과 후 남는 시간축 길이를 측정한다.
-        with torch.no_grad():
-            dummy = torch.zeros(1, self.input_channels, self.window_size)
-            x = self.conv_block1(dummy)
-            if self.dataset == 'IOpsCompetition' or self.dataset == 'UCR':
-                x = self.conv_block2(x)
-            else:
-                x = self.conv_block3(x)
-                x = self.conv_block4(x)
-            self.features_len = int(x.shape[-1])
 
         # LSTM 입력의 마지막 차원은 CNN channel 수이다. hidden/cell state의 shape는 (layers,B,H).
         self.encoder = nn.LSTM(
@@ -146,7 +130,7 @@ class base_Model(nn.Module):
         """한 window batch를 project와 rec_project 두 representation으로 변환한다."""
 
         if torch.isnan(x_in).any():
-            print('텐서에 nan이 있습니다')
+            print('tensor contain nan')
 
         # 1단계: Conv1d로 local temporal pattern을 추출한다.
 

@@ -40,8 +40,11 @@ def roca_loss(feature1, feature_dec1, center, epoch, config, device):
     # 원본 representation과 reconstruction representation 각각이
     # hypersphere center에서 얼마나 떨어져 있는지를 cosine distance로 계산한다.
     # 각 거리는 1-cos(theta)로 [0,2] 범위이며 두 거리의 합은 [0,4] 범위이다.
-    distance1 = 1 - F.cosine_similarity(feature1, center, eps=1e-6)
-    distance_dec1 = 1 - F.cosine_similarity(feature_dec1, center, eps=1e-6)
+    distance1 = F.cosine_similarity(feature1, center, eps=1e-6)
+    distance_dec1 = F.cosine_similarity(feature_dec1, center, eps=1e-6)
+
+    distance1 = 1 - distance1
+    distance_dec1 = 1 - distance_dec1
 
     # 모든 representation이 한 점으로 collapse되는 것을 막기 위해
     # 각 representation 차원의 표준편차가 너무 작으면 penalty를 준다.
@@ -71,16 +74,11 @@ def roca_loss(feature1, feature_dec1, center, epoch, config, device):
         if config.train_method == "contaminated":
             # warmup 이후에는 현재 batch에서 score가 가장 큰 nu 비율을
             # 잠재 anomaly 후보로 간주한다. 실제 anomaly label은 사용하지 않는다.
-            n = int(score.shape[0])
-            # score 길이는 원본 및 증강을 합친 batch 크기이다. 최소 한 개를 잠재 이상 후보로 선택한다.
-            n_a = max(1, int(n * config.nu))
-            n_n = max(1, n - n_a)
-
-            # score가 낮은 대부분의 sample은 normal candidate.
-            _, idx_n = torch.topk(score, n_n, largest=False, sorted=False)
-
-            # score가 가장 높은 일부 sample은 anomaly candidate.
-            _, idx_a = torch.topk(score, n_a, largest=True, sorted=False)
+            # 원본처럼 정상과 이상 후보 수를 각각 내림한다. 증강을 포함한 점수 수가
+            # 1,536개이고 nu=0.001이면 정상 1,534개, 이상 1개를 뽑는다.
+            # 작은 배치에서는 이상 후보가 0개일 수도 있다.
+            _, idx_n = torch.topk(score, int(score.shape[0] * (1 - config.nu)), largest=False, sorted=False)
+            _, idx_a = torch.topk(score, int(score.shape[0] * config.nu), largest=True, sorted=False)
 
             # normal candidate에는 center로 가까워지는 loss_n,
             # anomaly candidate에는 반대 방향인 loss_a를 사용한다.
@@ -88,7 +86,8 @@ def roca_loss(feature1, feature_dec1, center, epoch, config, device):
             loss_oc = torch.cat(
                 [loss_n[idx_n], config.mu * loss_a[idx_a]],
                 0,
-            ).mean()
+            )
+            loss_oc = loss_oc.mean()
         else:
             loss_oc = torch.mean(loss_n)
 
@@ -105,7 +104,8 @@ def center_c(train_loader, model, device, center, config, eps=0.1):
     c = center
     model.eval()
     with torch.no_grad():
-        for data, _target, aug1, aug2 in train_loader:
+        for data in train_loader:
+            data, target, aug1, aug2 = data
             data = data.float().to(device)
             aug1, aug2 = aug1.float().to(device), aug2.float().to(device)
             # 한 batch에서 원본, weak view, strong view를 세로로 붙여
@@ -115,9 +115,9 @@ def center_c(train_loader, model, device, center, config, eps=0.1):
             n_samples += outputs.shape[0]
             # (3B,P) 원본 projection과 복원 projection을 이어 (6B,P)로 만든 후 P차원 합을 누적한다.
             all_feature = torch.cat((outputs, dec), dim=0)
-            c = c + torch.sum(all_feature, dim=0)
+            c += torch.sum(all_feature, dim=0)
     # n_samples는 view 수를 포함한 projection 행 수이다. 양쪽 표현을 합산했으므로 2배로 나눈다.
-    c = c / (2 * n_samples)
+    c /= (2 * n_samples)
     c[(abs(c) < eps) & (c < 0)] = -eps
     c[(abs(c) < eps) & (c > 0)] = eps
     return c

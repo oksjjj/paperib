@@ -68,7 +68,8 @@ def main() -> None:
     from models.clusterae.context import slot_label
     from models.roca.config import RoCAConfig
     from models.roca.dataset import block_to_nct
-    from models.roca.official.network import base_Model
+    from models.roca.network import base_Model
+    from models.roca.loss import roca_loss
 
     check(
         "core 지표",
@@ -189,6 +190,18 @@ def main() -> None:
         assert z.shape == z_hat.shape
 
     check("RoCA 윈도우/backbone 순전파", _roca_forward)
+
+    def _roca_candidates() -> None:
+        # 원본은 두 후보 수를 각각 내림하며 작은 배치에 이상 후보를 강제로 넣지 않는다.
+        cfg = RoCAConfig()
+        for n in (16, 1536):
+            z = torch.stack((torch.linspace(-1, 1, n), torch.ones(n)), dim=1)
+            loss, _, normal, anomaly = roca_loss(z, z, torch.tensor([1., 0.]), cfg.warmup, cfg, z.device)
+            expected = normal.sort().values[:int(n * (1 - cfg.nu))]
+            high = anomaly.sort().values[:int(n * cfg.nu)]
+            torch.testing.assert_close(loss, torch.cat([expected, cfg.mu * high]).mean())
+
+    check("RoCA 정상·이상 후보 수", _roca_candidates)
 
     def _evaluation_imports() -> None:
         import evaluation.eval_metrics  # noqa: F401

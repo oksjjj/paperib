@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from models.roca.official.augmentations import DataTransform
+from models.roca.augmentations import DataTransform
 
 
 def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.ndarray:

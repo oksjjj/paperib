@@ -1,0 +1,13 @@
+RoCA · MIT License · RuiKing (LICENSE)
+https://github.com/ruiking04/RoCA/tree/82405ddca519e772842f55b2c5f2cfe00d885ea4
+
+network.py       ← models/RoCA/roca_network/model.py
+augmentations.py ← dataloader/augmentations.py
+loss.py          ← models/RoCA/roca_trainer/trainer.py (train → roca_loss, center_c, get_radius)
+config.py        ← conf/roca/SWaT_Configs.py (실행 시 입력 채널 수는 PLMN 특성 수로 설정)
+
+원본 SWaT의 TRAIN 표준화와 학습 규칙을 사용한다. paperib는 PLMN별 시간순 분할을
+유지하며 TRAIN 라벨 없이 학습한다. 원본의 매 epoch 검증·테스트와 RPA-F1 기반
+모델 선택 대신 마지막 epoch를 사용한다. 평가는 한 시점씩 이동하여 window 끝에
+loss_n을 배치하고 TRAIN 분위수 임계값과 공통 VALID 지표를 사용한다.
+원본의 Merlion 평가 및 실험 결과를 그대로 재현하는 절차와는 차이가 있다.

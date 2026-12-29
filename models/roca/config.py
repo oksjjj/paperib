@@ -36,7 +36,7 @@ class RoCAConfig:
     dataset: str = "SWaT"
 
     # 실제 실행 시 run_plmn.py에서 현재 core feature 수로 다시 설정된다.
-    input_channels: int = 46
+    input_channels: int = 51
     # convolution kernel 길이와 stride, CNN 출력 channel 및 LSTM hidden 차원을 설정한다.
     kernel_size: int = 8
     stride: int = 1
@@ -55,7 +55,7 @@ class RoCAConfig:
     time_step: int = 16
 
     # 전체 epoch 수, 초기 center 갱신 기준 및 0에 가까운 center 성분 보정값이다.
-    num_epoch: int = 20
+    num_epoch: int = 50
     change_center_epoch: int = 1
     center_eps: float = 0.01
     # 최종 loss=loss_oc+omega*loss_sigam에서 분산 regularizer의 가중치이다.
@@ -68,7 +68,7 @@ class RoCAConfig:
     weight: float = 5e-4
 
     drop_last: bool = False
-    batch_size: int = 256
+    batch_size: int = 512
 
     # warmup 이전에는 모든 sample을 정상으로 보고 center에 가깝게 학습한다.
     warmup: int = 10
@@ -78,7 +78,7 @@ class RoCAConfig:
 
     # 한 batch 안에서 잠재 anomaly로 취급할 비율.
     # loss.py의 top-k 분할에 직접 사용된다.
-    nu: float = 0.01
+    nu: float = 0.001
 
     # 잠재 anomaly 쪽 loss_a에 곱하는 가중치.
     mu: float = 0.85

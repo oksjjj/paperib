@@ -15,7 +15,7 @@ paperib의 공통 데이터/평가 형식에 직접 연결한 실행 코드다.
     → prediction JSON 저장
 
 실행 예:
-  ../.venv/bin/python run_plmn.py --plmn P0480 --epochs 20
+  ../.venv/bin/python run_plmn.py --plmn P0480 --epochs 50
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import StandardScaler
 
 REPO = Path(__file__).resolve().parents[2]
 MODEL_ROOT = REPO / "models" / "roca" / "model"
@@ -46,8 +46,8 @@ from models.pointae import device_for_run, set_seed
 from models.roca.config import RoCAConfig
 from models.roca.dataset import RoCAWindowDataset, block_to_nct
 from models.roca.export_predictions import write_roca_prediction
-from models.roca.official.loss import center_c, roca_loss
-from models.roca.official.network import base_Model
+from models.roca.loss import center_c, roca_loss
+from models.roca.network import base_Model
 
 
 def train_quantile_threshold(train_scores: np.ndarray, quantile: float = 0.99) -> float:
@@ -143,14 +143,16 @@ def train_and_eval(
 ) -> dict[str, Any]:
     # 실험 재현성을 위해 공통 seed 유틸리티를 사용한다.
     set_seed(seed)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
 
     # 다른 모델과 동일한 라벨 없는 raw 데이터 준비 함수를 사용한다.
     prep = prepare_unlabeled_base(plmn, "Asia/Seoul")
     n_feat = len(prep["cols"])
 
-    # RoCA 전용 정규화: TRAIN에만 MinMaxScaler를 fit한다.
+    # RoCA 전용 정규화: TRAIN에만 StandardScaler를 fit한다.
     # VALID/TEST는 TRAIN에서 학습한 동일한 scaler로 transform한다.
-    scaler = MinMaxScaler()
+    scaler = StandardScaler()
     train_s = scaler.fit_transform(prep["train"]).astype(np.float32)
     valid_s = scaler.transform(prep["valid"]).astype(np.float32)
     test_s = scaler.transform(prep["test"]).astype(np.float32)
@@ -262,8 +264,8 @@ def train_and_eval(
             loss.backward()
             opt.step()
             losses.append(float(loss.detach()))
-        # 설정된 초기 epoch 동안 representation이 바뀐 것을 반영해 center를 다시 계산한다.
-        if epoch < cfg.change_center_epoch or epoch == 1:
+        # 원본 SWaT 기본값은 change_center_epoch=1이므로 학습 전 계산한 center를 유지한다.
+        if epoch < cfg.change_center_epoch:
             center = center_c(
                 train_dl,
                 model,
@@ -272,7 +274,7 @@ def train_and_eval(
                 cfg,
                 eps=cfg.center_eps,
             )
-        mean_loss = float(np.mean(losses)) if losses else float("nan")
+        mean_loss = torch.tensor(losses).mean().item()
         # epoch 평균 loss를 기준으로 learning rate scheduler를 갱신한다.
         scheduler.step(mean_loss)
         history.append({"epoch": epoch, "loss": mean_loss})
@@ -316,6 +318,8 @@ def train_and_eval(
             "window_size": cfg.window_size,
             "time_step": cfg.time_step,
             "epochs": cfg.num_epoch,
+            "batch_size": cfg.batch_size,
+            "scaler": "StandardScaler",
             "anomaly_ratio": cfg.anomaly_ratio,
             "threshold_quantile": float(threshold_quantile),
             "nu": cfg.nu,
@@ -332,6 +336,8 @@ def train_and_eval(
     if save_checkpoint:
         ckpt = {
             "model": model.state_dict(),
+            "scaler_mean": scaler.mean_.tolist(),
+            "scaler_scale": scaler.scale_.tolist(),
             "center": center.detach().cpu(),
             "config": out["config"],
             "n_features": n_feat,
@@ -360,6 +366,10 @@ def train_and_eval(
                 "model": "roca",
                 "threshold_quantile": float(threshold_quantile),
                 "upstream": "ruiking04/RoCA",
+                "upstream_commit": "82405ddca519e772842f55b2c5f2cfe00d885ea4",
+                "batch_size": cfg.batch_size,
+                "time_step": cfg.time_step,
+                "scaler": "StandardScaler",
                 "train_method": cfg.train_method,
                 "nu": cfg.nu,
                 "anomaly_ratio": cfg.anomaly_ratio,
@@ -390,7 +400,7 @@ def train_and_eval(
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plmn", default="P0480")
-    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--epochs", type=int)
     p.add_argument("--seed", type=int, default=2)
     p.add_argument("--anomaly_ratio", type=float, default=1.0)
     p.add_argument(
@@ -399,11 +409,11 @@ def main() -> None:
         default=0.99,
         help="TRAIN 점수 분위수 기반 탐지 임계값 (기본값: 0.99)",
     )
-    p.add_argument("--window", type=int, default=32)
-    p.add_argument("--time_step", type=int, default=16)
-    p.add_argument("--batch_size", type=int, default=256)
-    p.add_argument("--lr", type=float, default=3e-4)
-    p.add_argument("--nu", type=float, default=0.01)
+    p.add_argument("--window", type=int)
+    p.add_argument("--time_step", type=int)
+    p.add_argument("--batch_size", type=int)
+    p.add_argument("--lr", type=float)
+    p.add_argument("--nu", type=float)
     # action="store_true": --no_export를 주지 않으면 args.no_export는 False, 주면 True가 된다.
     # 별도의 값을 입력하지 않으며, 이 옵션을 지정하면 예측 결과를 저장하지 않는다.
     p.add_argument("--no_export", action="store_true")
