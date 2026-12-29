@@ -152,8 +152,6 @@ def block_to_nct(
     # 예를 들어 window=4, time_step=2, n=3이면 각 구간은 0~3, 2~5, 4~7이다.
     # np.arange(3, 9, 2)는 9를 제외하므로 ends는 [3, 5, 7]이 된다.
     ends = np.arange(window - 1, window - 1 + n * time_step, time_step, dtype=np.int64)
-    if len(ends) > n:
-        ends = ends[:n]
     # Conv1d는 channel-first 입력을 사용하므로 feature 축과 시간 축을 바꾼다.
     # 최종 shape: (N, F, window)
     nct = wins.transpose(0, 2, 1).astype(np.float32)
