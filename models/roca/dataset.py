@@ -47,19 +47,33 @@ def subsequences(sequence: np.ndarray, window_size: int, time_step: int) -> np.n
     # 예를 들어 T=9, window_size=4, time_step=2이면 9 - 4 = 2 × 2 + 1이다.
     # 두 번 이동하면 0~3, 2~5, 4~7까지 총 3개 window가 만들어지고 인덱스 8만 남는다(a=1).
     a = (sq.shape[0] - window_size) % time_step
+
+    # 두 경우 모두 마지막 window 뒤에 남은 a개 시점을 제외한다.
+    # 자른 뒤에는 (전체 길이 - window_size)가 time_step으로 나누어떨어진다.
+    # window 개수 N은 이동 횟수 + 1(첫 window)이므로, 아래 식에서는 나누기 전에
+    # 분자에 time_step을 더한다. 예를 들어 길이 8이면 (8 - 4 + 2) / 2 = 3개이다.
     if sq.ndim == 1:
         if a != 0:
             sq = sq[: sq.shape[0] - a]
+        # 시점마다 값이 하나이므로 결과의 두 축은 (window 개수 N, window 내 시점 수)이다.
         shape = (int((sq.shape[0] - window_size + time_step) / time_step), window_size)
+        # 다음 window의 시작점까지는 time_step개 원소, 같은 window의 다음 시점까지는 1개 원소를 건너간다.
+        # 원소 하나의 바이트 수인 sq.itemsize를 곱하면 각 축의 이동 거리가 바이트 단위가 된다.
+        # 예를 들어 float32이고 time_step=2이면 stride는 (8, 4)바이트이다.
         stride = sq.itemsize * np.array([time_step * 1, 1])
     elif sq.ndim == 2:
         if a != 0:
+            # 행(시점)만 자르고 열(특성)은 모두 유지한다.
             sq = sq[: sq.shape[0] - a, :]
+        # 각 시점의 특성 F개를 유지하므로 결과의 세 축은 (N, window_size, F)이다.
         shape = (
             int((sq.shape[0] - window_size + time_step) / time_step),
             window_size,
             sq.shape[1],
         )
+        # 한 시점이 F개 원소로 이루어져 다음 window까지는 time_step × F개,
+        # 같은 window의 다음 시점까지는 F개, 같은 시점의 다음 특성까지는 1개 원소만큼 이동한다.
+        # 예를 들어 float32이고 time_step=2, F=3이면 stride는 (24, 12, 4)바이트이다.
         stride = sq.itemsize * np.array([time_step * sq.shape[1], sq.shape[1], 1])
     else:
         raise ValueError(f"1차원 또는 2차원이어야 합니다 (ndim={sq.ndim})")
