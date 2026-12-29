@@ -152,7 +152,13 @@ def block_to_nct(
     # 예를 들어 window=4, time_step=2, n=3이면 각 구간은 0~3, 2~5, 4~7이다.
     # np.arange(3, 9, 2)는 9를 제외하므로 ends는 [3, 5, 7]이 된다.
     ends = np.arange(window - 1, window - 1 + n * time_step, time_step, dtype=np.int64)
-    # Conv1d는 channel-first 입력을 사용하므로 feature 축과 시간 축을 바꾼다.
-    # 최종 shape: (N, F, window)
+    # wins의 축은 0번이 window 개수(N), 1번이 window 안의 시간(T), 2번이 특성(F)이다.
+    # PyTorch Conv1d는 (N, C, T) 형태로 입력을 받아 마지막 축을 따라 필터를 이동시킨다.
+    # 각 특성을 하나의 채널(C)로 사용하므로 특성 축을 가운데에, 시간 축을 마지막에 둔다.
+    # transpose(0, 2, 1)은 기존 축을 0번, 2번, 1번 순서로 배치한다.
+    # 예를 들어 window가 3개이고 각 window가 4개 시점과 2개 특성으로 구성되면
+    # shape는 (3, 4, 2)에서 (3, 2, 4)로 바뀐다. 첫 window의 첫 특성 값 4개는
+    # wins[0, :, 0]에서 nct[0, 0, :]로 위치만 바뀌고 시간 순서는 유지된다.
+    # astype(np.float32)는 모델 입력값을 32비트 실수형으로 맞춘다.
     nct = wins.transpose(0, 2, 1).astype(np.float32)
     return nct, ends
